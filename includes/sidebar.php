@@ -14,6 +14,8 @@ elseif (strpos($current_path, '/modules/ips_doh_jbl_cmc') !== false)
     $active_page = 'ips_doh_jbl_cmc';
 elseif (strpos($current_path, '/modules/ips_outsourced') !== false)
     $active_page = 'ips_outsourced';
+elseif (strpos($current_path, '/modules/ips_dhcp') !== false)
+    $active_page = 'ips_dhcp';
 elseif (strpos($current_path, '/modules/ips') !== false)
     $active_page = 'ips';
 elseif (strpos($current_path, '/modules/outsourced') !== false)
@@ -129,6 +131,20 @@ elseif (strpos($current_path, '/modules/settings') !== false)
                 href="<?= BASE_URL ?>/modules/ips_outsourced/" title="Outsourced / Donated IPs (JBL-OS-)">
                 <span class="material-symbols-outlined text-[15px]">handshake</span>
                 <span class="text-xs font-medium">Outsourced IPs</span>
+            </a>
+            <?php
+            $dhcp_nav_count = 0;
+            try {
+                $dhcp_nav_count = (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE deleted_at IS NULL AND ip_address ILIKE '%DHCP%'")->fetchColumn();
+            } catch (Exception $dhcp_e) {}
+            ?>
+            <a class="flex items-center gap-2.5 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'ips_dhcp' ? 'bg-sky-500/10 text-sky-500 font-bold' : 'text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white' ?>"
+                href="<?= BASE_URL ?>/modules/ips_dhcp/" title="Workstations set to DHCP in Computer Inventory">
+                <span class="material-symbols-outlined text-[15px]">dynamic_form</span>
+                <span class="text-xs font-medium">DHCP</span>
+                <?php if ($dhcp_nav_count > 0): ?>
+                    <span class="ml-auto text-[10px] font-bold bg-sky-500/15 text-sky-500 border border-sky-500/30 rounded-full px-1.5 py-0.5 leading-none"><?= $dhcp_nav_count ?></span>
+                <?php endif; ?>
             </a>
         <?php endif; ?>
 

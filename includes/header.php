@@ -43,6 +43,13 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 exit;
             }
         }
+        // IP Address sub-modules inherit 'ips' permission
+        elseif (in_array($module, ['ips_dhcp', 'ips_outsourced', 'ips_jasmc_st', 'ips_jasmc_vt', 'ips_doh_jbl_cmc'])) {
+            if (!canAccessModule('ips')) {
+                header("Location: " . BASE_URL);
+                exit;
+            }
+        }
         // Standard modules
         elseif (!canAccessModule($module)) {
             header("Location: " . BASE_URL);

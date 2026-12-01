@@ -22,6 +22,7 @@ $sat_ip_counts = [
     'jasmc_vt'    => 0,
     'doh_jbl_cmc' => 0,
     'outsourced'  => 0,
+    'dhcp'        => 0,
 ];
 
 try {
@@ -30,6 +31,7 @@ try {
     $sat_ip_counts['jasmc_vt']    = (int)$pdo->query("SELECT COUNT(*) FROM ips_jasmc_vt")->fetchColumn();
     $sat_ip_counts['doh_jbl_cmc'] = (int)$pdo->query("SELECT COUNT(*) FROM ips_doh_jbl_cmc")->fetchColumn();
     $sat_ip_counts['outsourced']  = (int)$pdo->query("SELECT COUNT(*) FROM ips WHERE control_number LIKE 'JBL-OS-%'")->fetchColumn();
+    $sat_ip_counts['dhcp']        = (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE deleted_at IS NULL AND ip_address ILIKE '%DHCP%'")->fetchColumn();
 } catch (Exception $e) {
     // Graceful fallback
 }
@@ -76,6 +78,15 @@ try {
         <span>Outsourced</span>
         <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_ip_tab === 'outsourced' ? 'bg-violet-500 text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
             <?= number_format($sat_ip_counts['outsourced']) ?>
+        </span>
+    </a>
+    <a href="<?= BASE_URL ?>/modules/ips_dhcp/"
+       class="px-3 py-1.5 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-1.5 border-b-2 <?= $active_ip_tab === 'dhcp' ? 'border-sky-500 text-sky-500 bg-sky-500/10' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130]' ?>"
+       title="Workstations set to DHCP in Computer Inventory">
+        <span class="material-symbols-outlined text-[15px]">dynamic_form</span>
+        <span>DHCP (Computers)</span>
+        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_ip_tab === 'dhcp' ? 'bg-sky-500 text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
+            <?= number_format($sat_ip_counts['dhcp']) ?>
         </span>
     </a>
 </div>
