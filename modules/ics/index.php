@@ -257,6 +257,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $t_i = (int)($pdo->query("SELECT COUNT(*) FROM ics_inventory")->fetchColumn() ?: 0);
+    $v_i = (float)($pdo->query("SELECT COALESCE(SUM(price), 0) FROM ics_inventory")->fetchColumn() ?: 0);
+    $u_i = (int)($pdo->query("SELECT COUNT(DISTINCT user_accountable) FROM ics_inventory WHERE user_accountable IS NOT NULL AND user_accountable != ''")->fetchColumn() ?: 0);
+    $d_i = (int)($pdo->query("SELECT COUNT(DISTINCT department) FROM ics_inventory WHERE department IS NOT NULL AND department != ''")->fetchColumn() ?: 0);
+    $s_i = (int)($pdo->query("SELECT COUNT(DISTINCT supplier) FROM ics_inventory WHERE supplier IS NOT NULL AND supplier != ''")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'     => $t_i,
+            'valuation' => '₱' . number_format($v_i, 2),
+            'users'     => $u_i,
+            'depts'     => $d_i,
+            'suppliers' => $s_i,
+        ],
+    ]);
+    exit;
+}
+
 // --- Filtering & Sorting ---
 $search_term = $_GET['search'] ?? '';
 $sort_by = $_GET['sort'] ?? 'id_desc';
@@ -336,106 +359,239 @@ if (!$is_ajax) {
 ?>
 
 <?php if (!$is_ajax): ?>
-    <div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+    <div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
         <!-- Page Header -->
-        <div class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 no-print">
+        <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
             <div>
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Equipment & Property</span>
+                <div class="flex items-center gap-gutter-sm mb-1">
+                    <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Equipment &amp; Property</span>
                 </div>
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white">ICS Inventory</h2>
-                <p class="text-xs text-slate-400 mt-0.5">Inventory Custodian Slip management and property accountability records.</p>
+                <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">ICS Inventory</h1>
+                <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Inventory Custodian Slip management and property accountability records.</p>
             </div>
-            <div class="no-print flex items-center gap-2 flex-wrap">
-                <button onclick="toggleModal('addIcsModal')"
-                    class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">add</span> Add ICS
+            <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+                <button type="button" onclick="toggleInlinePanel('addIcsPanel')"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                    <span class="material-symbols-outlined text-title-md">add</span>
+                    <span>Add ICS</span>
                 </button>
-                <button onclick="toggleModal('importModal')"
-                    class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">upload_file</span> Import CSV
+                <button type="button" onclick="toggleInlinePanel('importIcsPanel')"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                    <span>Import CSV</span>
                 </button>
                 <a href="?export=csv"
-                    class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">download</span> Export CSV
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                    <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
+                    <span>Export CSV</span>
                 </a>
-                <button onclick="printForm()"
-                    class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">description</span> Print Form
+                <button type="button" onclick="printForm()"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md">description</span>
+                    <span>Print Form</span>
                 </button>
-                <button onclick="printData()"
-                    class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">print</span> Print
+                <button type="button" onclick="printData()"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md">print</span>
+                    <span>Print</span>
                 </button>
             </div>
-        </div>
+        </header>
 
         <!-- Notification Alerts -->
         <?php if ($success_msg): ?>
-            <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sm">check_circle</span>
-                    <?= htmlspecialchars($success_msg) ?>
+            <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                    <span><?= htmlspecialchars($success_msg) ?></span>
                 </div>
-                <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+                <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
             </div>
         <?php endif; ?>
         <?php if ($error_msg): ?>
-            <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sm">error</span>
-                    <?= htmlspecialchars($error_msg) ?>
+            <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md">error</span>
+                    <span><?= htmlspecialchars($error_msg) ?></span>
                 </div>
-                <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+                <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
             </div>
         <?php endif; ?>
 
-        <!-- Stats Cards Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Items</span>
-                    <span class="material-symbols-outlined text-primary text-base">inventory_2</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_ics) ?></p>
-                <span class="text-[10px] text-slate-400">Total custodian slips</span>
+        <!-- AJAX Toast -->
+        <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+                <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+                <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
             </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Valuation</span>
-                    <span class="material-symbols-outlined text-emerald-500 text-base">payments</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-emerald-500">₱<?= number_format($total_val, 2) ?></p>
-                <span class="text-[10px] text-slate-400">Total recorded value</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Accountable Users</span>
-                    <span class="material-symbols-outlined text-amber-500 text-base">badge</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($total_users) ?></p>
-                <span class="text-[10px] text-slate-400">Personnel assigned</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Departments</span>
-                    <span class="material-symbols-outlined text-purple-500 text-base">corporate_fare</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($total_depts) ?></p>
-                <span class="text-[10px] text-slate-400">Active divisions</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Suppliers</span>
-                    <span class="material-symbols-outlined text-blue-500 text-base">local_shipping</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-blue-400"><?= number_format($total_suppliers) ?></p>
-                <span class="text-[10px] text-slate-400">Vendor partners</span>
-            </div>
+            <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
 
+        <!-- Stats Cards Grid -->
+        <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Items</span>
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">inventory_2</span>
+                </div>
+                <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_ics) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Total custodian slips</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Valuation</span>
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">payments</span>
+                </div>
+                <span data-kpi="valuation" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary">₱<?= number_format($total_val, 2) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Total recorded value</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Accountable Users</span>
+                    <span class="material-symbols-outlined text-title-md text-amber-500">badge</span>
+                </div>
+                <span data-kpi="users" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($total_users) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Personnel assigned</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Departments</span>
+                    <span class="material-symbols-outlined text-title-md text-indigo-400">corporate_fare</span>
+                </div>
+                <span data-kpi="depts" class="font-headline text-headline-md tabular-nums text-indigo-400"><?= number_format($total_depts) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Active divisions</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Suppliers</span>
+                    <span class="material-symbols-outlined text-title-md text-sky-500">local_shipping</span>
+                </div>
+                <span data-kpi="suppliers" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($total_suppliers) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Vendor partners</span>
+            </div>
+        </section>
+
+        <?php
+        $ifc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+        $ifcm = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md tabular-nums text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+        $ilbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+        ?>
+
+        <!-- Inline AJAX Panel 1: Add ICS -->
+        <section id="addIcsPanel" data-panel-group="ics" aria-labelledby="inline-add-ics-heading"
+            class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+            <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">add_circle</span>
+                    <h2 id="inline-add-ics-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add ICS Item</h2>
+                </div>
+                <button type="button" data-close-panel="addIcsPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">close</span> Close
+                </button>
+            </div>
+            <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+            <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+                <?= getCsrfInput() ?>
+                <input type="hidden" name="action" value="add_ics">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">ICS No.</span><input type="text" name="ics_no" placeholder="ICS-2026-001" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">RIS No.</span><input type="text" name="ris_no" placeholder="RIS-001" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Inventory Item No.</span><input type="text" name="inventory_item_no" placeholder="ITEM-001" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">User Accountable <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="user_accountable" required class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Department</span><input type="text" name="department" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Model</span><input type="text" name="model" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Serial Number</span><input type="text" name="serial_number" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Item Code</span><input type="text" name="item_code" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">PO#</span><input type="text" name="po_number" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">IAR</span><input type="text" name="iar" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Price</span><input type="number" step="0.01" name="price" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Supplier</span><input type="text" name="supplier" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Date Acquired</span><input type="date" name="date_acquired" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Date Issued</span><input type="date" name="date_issued" class="<?= $ifc ?>"></label>
+                    <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Remarks</span><input type="text" name="remarks" class="<?= $ifc ?>"></label>
+                </div>
+                <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                    <button type="button" data-close-panel="addIcsPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save Item</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Inline AJAX Panel 2: Edit ICS -->
+        <section id="editIcsPanel" data-panel-group="ics" data-inline-edit-panel aria-labelledby="inline-edit-ics-heading"
+            class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+            <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                    <h2 id="inline-edit-ics-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit ICS Item</h2>
+                    <span id="editIcsBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-light-primary dark:text-dark-primary"></span>
+                </div>
+                <button type="button" data-close-panel="editIcsPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">close</span> Close
+                </button>
+            </div>
+            <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+            <form method="POST" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+                <?= getCsrfInput() ?>
+                <input type="hidden" name="action" value="edit_ics">
+                <input type="hidden" name="id" id="edit_id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">ICS No.</span><input type="text" name="ics_no" id="edit_ics_no" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">RIS No.</span><input type="text" name="ris_no" id="edit_ris_no" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Inventory Item No.</span><input type="text" name="inventory_item_no" id="edit_inventory_item_no" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">User Accountable <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="user_accountable" id="edit_user_accountable" required class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Department</span><input type="text" name="department" id="edit_department" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Model</span><input type="text" name="model" id="edit_model" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Serial Number</span><input type="text" name="serial_number" id="edit_serial_number" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Item Code</span><input type="text" name="item_code" id="edit_item_code" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">PO#</span><input type="text" name="po_number" id="edit_po_number" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">IAR</span><input type="text" name="iar" id="edit_iar" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Price</span><input type="number" step="0.01" name="price" id="edit_price" class="<?= $ifcm ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Supplier</span><input type="text" name="supplier" id="edit_supplier" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Date Acquired</span><input type="date" name="date_acquired" id="edit_date_acquired" class="<?= $ifc ?>"></label>
+                    <label class="flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Date Issued</span><input type="date" name="date_issued" id="edit_date_issued" class="<?= $ifc ?>"></label>
+                    <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $ilbl ?>">Remarks</span><input type="text" name="remarks" id="edit_remarks" class="<?= $ifc ?>"></label>
+                </div>
+                <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                    <button type="button" data-close-panel="editIcsPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                    <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save Changes</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Inline AJAX Panel 3: Import CSV -->
+        <section id="importIcsPanel" data-panel-group="ics" aria-labelledby="inline-import-ics-heading"
+            class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-amber-500/60 p-gutter-lg">
+            <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                    <h2 id="inline-import-ics-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Import ICS Items (CSV)</h2>
+                </div>
+                <button type="button" data-close-panel="importIcsPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                    <span class="material-symbols-outlined text-[18px]">close</span> Close
+                </button>
+            </div>
+            <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+            <form method="POST" enctype="multipart/form-data" data-ajax-form class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+                <?= getCsrfInput() ?>
+                <input type="hidden" name="action" value="import_csv">
+                <div class="flex-1 flex flex-col gap-gutter-xs">
+                    <label class="<?= $ilbl ?>">Select CSV File</label>
+                    <input type="file" name="csv_file" accept=".csv" required
+                        class="w-full px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-light-primary-container file:text-light-on-primary-container file:font-label file:text-label-sm">
+                    <p class="font-body text-body-sm text-light-outline dark:text-dark-outline">Standard 15-column ICS CSV format; existing ICS numbers update automatically.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                    <a href="?download_template=csv" class="inline-flex items-center gap-1 px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                        <span class="material-symbols-outlined text-[18px] text-amber-500">download</span> Download Template
+                    </a>
+                    <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Upload &amp; Import</button>
+                </div>
+            </form>
+        </section>
+
         <!-- Filter / Control Bar -->
-        <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
             <form method="GET" class="flex flex-wrap items-center gap-2">
                 <div class="relative flex-1 min-w-[200px]">
                     <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
@@ -481,12 +637,12 @@ if (!$is_ajax) {
         <!-- Table -->
     <?php endif; ?>
 
-    <div id="ics-table-container"
-        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm transition-opacity duration-200">
+    <div id="ics-table-container" data-hsnm-refresh="table"
+        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden transition-opacity duration-200">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
                         <th class="px-4 py-3 text-[10px] font-bold text-slate-500 uppercase w-10 text-center">
                             <input type="checkbox" onclick="toggleAll(this)"
                                 class="rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]">
@@ -596,19 +752,21 @@ if (!$is_ajax) {
                                         <span class="text-slate-400 text-[10px]">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="px-4 py-3 text-right flex items-center justify-end gap-1">
-                                    <button onclick='openEditModal(<?= json_encode($item) ?>)'
-                                        class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg">
-                                        <span class="material-symbols-outlined text-[18px]">edit</span>
-                                    </button>
-                                    <form method="POST" onsubmit="return confirm('Delete ICS item?');" style="display:inline;">
-                                        <?= getCsrfInput() ?>
-                                        <input type="hidden" name="action" value="delete_ics">
-                                        <input type="hidden" name="id" value="<?= $item['id'] ?>">
-                                        <button class="p-1 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg">
-                                            <span class="material-symbols-outlined text-[18px]">delete</span>
+                                <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                        <button type="button" onclick='openEditModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES) ?>)' title="Edit ICS"
+                                            class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer">
+                                            <span class="material-symbols-outlined text-title-sm">edit</span>
                                         </button>
-                                    </form>
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Delete ICS item <?= htmlspecialchars($item['ics_no'] ?: ('#' . $item['id']), ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                            <?= getCsrfInput() ?>
+                                            <input type="hidden" name="action" value="delete_ics">
+                                            <input type="hidden" name="id" value="<?= $item['id'] ?>">
+                                            <button type="submit" title="Delete ICS" class="p-1 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer">
+                                                <span class="material-symbols-outlined text-title-sm">delete</span>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -620,226 +778,13 @@ if (!$is_ajax) {
     <?php if (!$is_ajax): ?>
     </div>
 
-    <!-- Add ICS Modal -->
-    <div id="addIcsModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-        <div class="flex items-center justify-center min-h-screen px-4">
-            <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('addIcsModal')"></div>
-            <div
-                class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Add ICS Item</h3>
-                <form method="POST">
-                    <?= getCsrfInput() ?>
-                    <input type="hidden" name="action" value="add_ics">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <input type="text" name="ics_no" placeholder="ICS No."
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="ris_no" placeholder="RIS No."
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="inventory_item_no" placeholder="Inventory Item No."
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="user_accountable" placeholder="User Accountable" required
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="department" placeholder="Department"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="model" placeholder="Model"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="serial_number" placeholder="Serial Number"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="item_code" placeholder="Item Code"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="po_number" placeholder="PO#"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="iar" placeholder="IAR"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="number" step="0.01" name="price" placeholder="Price"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Date Acquired</label>
-                            <input type="date" name="date_acquired"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Date Issued</label>
-                            <input type="date" name="date_issued"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-
-                        <input type="text" name="supplier" placeholder="Supplier"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <input type="text" name="remarks" placeholder="Remarks"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                    </div>
-                    <div class="mt-6 flex justify-end gap-3">
-                        <button type="button" onclick="toggleModal('addIcsModal')"
-                            class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs">Cancel</button>
-                        <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl text-xs">Save
-                            Item</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- Edit ICS Modal -->
-    <div id="editIcsModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-        <div class="flex items-center justify-center min-h-screen px-4">
-            <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('editIcsModal')"></div>
-            <div
-                class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl">
-                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Edit ICS Item</h3>
-                <form method="POST">
-                    <?= getCsrfInput() ?>
-                    <input type="hidden" name="action" value="edit_ics">
-                    <input type="hidden" name="id" id="edit_id">
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">ICS No.</label>
-                            <input type="text" name="ics_no" id="edit_ics_no" placeholder="ICS No."
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">RIS No.</label>
-                            <input type="text" name="ris_no" id="edit_ris_no" placeholder="RIS No."
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Inventory Item No.</label>
-                            <input type="text" name="inventory_item_no" id="edit_inventory_item_no"
-                                placeholder="Inventory Item No."
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">User Accountable</label>
-                            <input type="text" name="user_accountable" id="edit_user_accountable"
-                                placeholder="User Accountable" required
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Department</label>
-                            <input type="text" name="department" id="edit_department" placeholder="Department"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Model</label>
-                            <input type="text" name="model" id="edit_model" placeholder="Model"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Serial Number</label>
-                            <input type="text" name="serial_number" id="edit_serial_number" placeholder="Serial Number"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Item Code</label>
-                            <input type="text" name="item_code" id="edit_item_code" placeholder="Item Code"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">PO#</label>
-                            <input type="text" name="po_number" id="edit_po_number" placeholder="PO#"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">IAR</label>
-                            <input type="text" name="iar" id="edit_iar" placeholder="IAR"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Price</label>
-                            <input type="number" step="0.01" name="price" id="edit_price" placeholder="Price"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Date Acquired</label>
-                            <input type="date" name="date_acquired" id="edit_date_acquired"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Supplier</label>
-                            <input type="text" name="supplier" id="edit_supplier" placeholder="Supplier"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Date Issued</label>
-                            <input type="date" name="date_issued" id="edit_date_issued"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                        <div class="flex flex-col">
-                            <label class="text-[10px] text-slate-500 mb-1 ml-1">Remarks</label>
-                            <input type="text" name="remarks" id="edit_remarks" placeholder="Remarks"
-                                class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        </div>
-                    </div>
-
-                    <div class="mt-6 flex justify-end gap-3">
-                        <button type="button" onclick="toggleModal('editIcsModal')"
-                            class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs">Cancel</button>
-                        <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl text-xs">Save
-                            Changes</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal: Import -->
-    <!-- Import Modal -->
-    <div id="importModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-        <div class="flex items-center justify-center min-h-screen px-4">
-            <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" onclick="toggleModal('importModal')"></div>
-            <div class="relative bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-slate-200 dark:border-[#232b3d]">
-                <div class="flex items-center justify-between border-b border-slate-200 dark:border-[#232b3d] pb-3 mb-4">
-                    <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                        <span class="material-symbols-outlined text-amber-600">upload_file</span> Import ICS Items from CSV
-                    </h3>
-                    <button type="button" onclick="toggleModal('importModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
-                        <span class="material-symbols-outlined">close</span>
-                    </button>
-                </div>
-
-                <form method="POST" enctype="multipart/form-data" class="space-y-4">
-                    <?= getCsrfInput() ?>
-                    <input type="hidden" name="action" value="import_csv">
-
-                    <div>
-                        <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Select CSV File</label>
-                        <input type="file" name="csv_file" accept=".csv" required
-                            class="w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500/10 file:text-amber-600 hover:file:bg-amber-500/20 file:cursor-pointer border border-slate-200 dark:border-[#232b3d] rounded-xl p-2 bg-slate-50 dark:bg-[#101622]">
-                    </div>
-
-                    <div class="p-3 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                        <p class="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                            <span class="material-symbols-outlined text-[16px] text-amber-500">info</span> Supported Formats:
-                        </p>
-                        <p>&bull; Standard ICS CSV format (15 columns matching system export).</p>
-                        <p>&bull; Order: ICS No., RIS No., Item No., User, Dept, Model, S/N, Code, PO#, IAR, Price, etc.</p>
-                        <p>&bull; Existing items matching ICS No. are updated automatically.</p>
-                        <div class="pt-2">
-                            <a href="?download_template=csv" class="inline-flex items-center gap-1 font-bold text-emerald-500 hover:text-emerald-400 hover:underline">
-                                <span class="material-symbols-outlined text-[14px]">download</span> Download CSV Template
-                            </a>
-                        </div>
-                    </div>
-
-                    <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-                        <button type="button" onclick="toggleModal('importModal')" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d] transition-colors">Cancel</button>
-                        <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 flex items-center gap-1.5 shadow-sm transition-colors">
-                            <span class="material-symbols-outlined text-[16px]">upload</span> Upload &amp; Import
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
     <script>
 
 
         function openEditModal(item) {
             document.getElementById('edit_id').value = item.id;
+            const badge = document.getElementById('editIcsBadge');
+            if (badge) badge.textContent = item.ics_no || ('ID #' + item.id);
             document.getElementById('edit_ics_no').value = item.ics_no || '';
             document.getElementById('edit_ris_no').value = item.ris_no || '';
             document.getElementById('edit_inventory_item_no').value = item.inventory_item_no || '';
@@ -856,7 +801,9 @@ if (!$is_ajax) {
             document.getElementById('edit_supplier').value = item.supplier || '';
             document.getElementById('edit_remarks').value = item.remarks || '';
 
-            toggleModal('editIcsModal');
+            if (typeof toggleInlinePanel === 'function') {
+                toggleInlinePanel('editIcsPanel', true, { focusSelector: '#edit_ics_no', resetDirtyFromCurrent: true });
+            }
         }
 
         function toggleAll(source) {

@@ -206,6 +206,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $t_e = (int)($pdo->query("SELECT COUNT(*) FROM pabx_directory")->fetchColumn() ?: 0);
+    $w_i = (int)($pdo->query("SELECT COUNT(*) FROM pabx_directory WHERE ip_address IS NOT NULL AND ip_address != ''")->fetchColumn() ?: 0);
+    $n_i = (int)($pdo->query("SELECT COUNT(*) FROM pabx_directory WHERE ip_address IS NULL OR ip_address = ''")->fetchColumn() ?: 0);
+    $b_b = (int)($pdo->query("SELECT COUNT(DISTINCT building) FROM pabx_directory WHERE building IS NOT NULL AND building != ''")->fetchColumn() ?: 0);
+    $b_d = (int)($pdo->query("SELECT COUNT(DISTINCT department) FROM pabx_directory WHERE department IS NOT NULL AND department != ''")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'       => $t_e,
+            'with_ip'     => $w_i,
+            'without_ip'  => $n_i,
+            'by_building' => $b_b,
+            'by_dept'     => $b_d,
+        ],
+    ]);
+    exit;
+}
+
 // Stats
 $total_entries = (int)($pdo->query("SELECT COUNT(*) FROM pabx_directory")->fetchColumn() ?: 0);
 $by_building = (int)($pdo->query("SELECT COUNT(DISTINCT building) FROM pabx_directory WHERE building IS NOT NULL AND building != ''")->fetchColumn() ?: 0);
@@ -311,102 +334,239 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
     <!-- Page Header -->
-    <div class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 no-print">
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
         <div>
-            <div class="flex items-center gap-2 mb-1">
-                <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Telecommunications</span>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Telecommunications</span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">PABX Directory</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Manage telephone extensions, VoIP endpoints, and department directory.</p>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">PABX Directory</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Manage telephone extensions, VoIP endpoints, and department directory.</p>
         </div>
-        <div class="no-print flex items-center gap-2 flex-wrap">
-            <button onclick="toggleModal('addEntryModal')"
-                class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">add</span> Add Entry
+        <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" onclick="toggleInlinePanel('addEntryPanel')"
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                <span class="material-symbols-outlined text-title-md">add</span>
+                <span>Add Entry</span>
             </button>
-            <button onclick="toggleModal('importModal')"
-                class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">upload_file</span> Import CSV
+            <button type="button" onclick="toggleInlinePanel('importEntryPanel')"
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                <span>Import CSV</span>
             </button>
             <a href="?export=csv"
-                class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">download</span> Export CSV
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
+                <span>Export CSV</span>
             </a>
-            <button onclick="printData()"
-                class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">print</span> Print
+            <button type="button" onclick="printData()"
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                <span class="material-symbols-outlined text-title-md">print</span>
+                <span>Print</span>
             </button>
         </div>
-    </div>
+    </header>
 
     <!-- Notification Alerts -->
     <?php if ($success_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">check_circle</span>
-                <?= htmlspecialchars($success_msg) ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">error</span>
-                <?= htmlspecialchars($error_msg) ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
-    <!-- Stats Cards Grid -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Entries</span>
-                <span class="material-symbols-outlined text-primary text-base">phone_in_talk</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_entries) ?></p>
-            <span class="text-[10px] text-slate-400">Registered extensions</span>
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">IP Lines</span>
-                <span class="material-symbols-outlined text-emerald-500 text-base">lan</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($with_ip) ?></p>
-            <span class="text-[10px] text-slate-400">VoIP / Network mapped</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Direct / Analog</span>
-                <span class="material-symbols-outlined text-amber-500 text-base">dialpad</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($without_ip) ?></p>
-            <span class="text-[10px] text-slate-400">Direct landlines</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Buildings</span>
-                <span class="material-symbols-outlined text-purple-500 text-base">domain</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($by_building) ?></p>
-            <span class="text-[10px] text-slate-400">Covered facilities</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Departments</span>
-                <span class="material-symbols-outlined text-blue-500 text-base">corporate_fare</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-blue-400"><?= number_format($by_dept) ?></p>
-            <span class="text-[10px] text-slate-400">Distinct hospital units</span>
-        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
 
+    <!-- Stats Cards Grid -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Entries</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">phone_in_talk</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_entries) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Registered extensions</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">IP Lines</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">lan</span>
+            </div>
+            <span data-kpi="with_ip" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($with_ip) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">VoIP / Network mapped</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Direct / Analog</span>
+                <span class="material-symbols-outlined text-title-md text-amber-500">dialpad</span>
+            </div>
+            <span data-kpi="without_ip" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($without_ip) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Direct landlines</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Buildings</span>
+                <span class="material-symbols-outlined text-title-md text-indigo-400">domain</span>
+            </div>
+            <span data-kpi="by_building" class="font-headline text-headline-md tabular-nums text-indigo-400"><?= number_format($by_building) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Covered facilities</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Departments</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">corporate_fare</span>
+            </div>
+            <span data-kpi="by_dept" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($by_dept) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Distinct hospital units</span>
+        </div>
+    </section>
+
+    <?php
+    $pfc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+    $plbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    ?>
+
+    <!-- Inline AJAX Panel 1: Add Entry -->
+    <section id="addEntryPanel" data-panel-group="pabx" aria-labelledby="inline-add-pabx-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">add_call</span>
+                <h2 id="inline-add-pabx-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add New PABX Entry</h2>
+            </div>
+            <button type="button" data-close-panel="addEntryPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="add_entry">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">Local Number <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="local_number" placeholder="e.g. 1001" required class="<?= $pfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">IP Address</span><input type="text" name="ip_address" placeholder="Optional" class="<?= $pfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">Department</span><input type="text" name="department" placeholder="Optional" class="<?= $pfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $plbl ?>">Building <span class="text-light-error dark:text-dark-error">*</span></span>
+                    <select name="building" required class="<?= $pfc ?> cursor-pointer">
+                        <option value="">Select Building</option>
+                        <?php foreach ($buildings as $b): ?><option value="<?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $plbl ?>">Floor <span class="text-light-error dark:text-dark-error">*</span></span>
+                    <select name="floor" required class="<?= $pfc ?> cursor-pointer">
+                        <option value="">Select Floor</option>
+                        <?php foreach (['GF','2F','3F','4F','5F','6F','7F'] as $fl): ?><option value="<?= $fl ?>"><?= $fl ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">Display Name <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="display_name" placeholder="Display Name" required class="<?= $pfc ?>"></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addEntryPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Add Entry</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 2: Edit Entry -->
+    <section id="editEntryPanel" data-panel-group="pabx" data-inline-edit-panel aria-labelledby="inline-edit-pabx-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                <h2 id="inline-edit-pabx-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit PABX Entry</h2>
+                <span id="editPabxBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-light-primary dark:text-dark-primary"></span>
+            </div>
+            <button type="button" data-close-panel="editEntryPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="edit_entry">
+            <input type="hidden" name="id" id="edit_id">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">Local Number <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="local_number" id="edit_local" required class="<?= $pfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">IP Address</span><input type="text" name="ip_address" id="edit_ip" class="<?= $pfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">Department</span><input type="text" name="department" id="edit_dept" class="<?= $pfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $plbl ?>">Building <span class="text-light-error dark:text-dark-error">*</span></span>
+                    <select name="building" id="edit_building" required class="<?= $pfc ?> cursor-pointer">
+                        <option value="">Select Building</option>
+                        <?php foreach ($buildings as $b): ?><option value="<?= htmlspecialchars($b) ?>"><?= htmlspecialchars($b) ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $plbl ?>">Floor <span class="text-light-error dark:text-dark-error">*</span></span>
+                    <select name="floor" id="edit_floor" required class="<?= $pfc ?> cursor-pointer">
+                        <option value="">Select Floor</option>
+                        <?php foreach (['GF','2F','3F','4F','5F','6F','7F'] as $fl): ?><option value="<?= $fl ?>"><?= $fl ?></option><?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $plbl ?>">Display Name <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="display_name" id="edit_display" required class="<?= $pfc ?>"></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="editEntryPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Update Entry</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 3: Import CSV -->
+    <section id="importEntryPanel" data-panel-group="pabx" aria-labelledby="inline-import-pabx-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-amber-500/60 p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                <h2 id="inline-import-pabx-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Import PABX Directory (CSV)</h2>
+            </div>
+            <button type="button" data-close-panel="importEntryPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" enctype="multipart/form-data" data-ajax-form class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="import_csv">
+            <div class="flex-1 flex flex-col gap-gutter-xs">
+                <label class="<?= $plbl ?>">Select CSV File</label>
+                <input type="file" name="csv_file" accept=".csv" required
+                    class="w-full px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-light-primary-container file:text-light-on-primary-container file:font-label file:text-label-sm">
+                <p class="font-body text-body-sm text-light-outline dark:text-dark-outline">Columns: Local Number, IP Address, Department, Building, Floor, Display Name.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                <a href="?download_template=csv" class="inline-flex items-center gap-1 px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    <span class="material-symbols-outlined text-[18px] text-amber-500">download</span> Download Template
+                </a>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Upload &amp; Import</button>
+            </div>
+        </form>
+    </section>
+
     <!-- Filter / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <div class="relative flex-1 min-w-[200px]">
                 <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
@@ -575,12 +735,12 @@ require_once '../../includes/sidebar.php';
     </div>
 
     <!-- Table -->
-    <div
-        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm">
+    <div data-hsnm-refresh="table"
+        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
                         <th
                             class="sticky-col-1 no-print px-2 py-1 w-8 text-center text-slate-500 bg-white dark:bg-[#1a2130] z-20">
                             <input type="checkbox" onclick="toggleAll(this)"
@@ -658,19 +818,21 @@ require_once '../../includes/sidebar.php';
                                         <span class="text-slate-400 text-[10px]">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="no-print px-2 py-1 text-right flex items-center justify-end gap-1 whitespace-nowrap">
-                                    <button onclick='openEditModal(<?= json_encode($item) ?>)'
-                                        class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg">
-                                        <span class="material-symbols-outlined text-[18px]">edit</span>
-                                    </button>
-                                    <form method="POST" onsubmit="return confirm('Delete this PABX entry?');">
-                                        <?= getCsrfInput() ?>
-                                        <input type="hidden" name="action" value="delete_entry">
-                                        <input type="hidden" name="id" value="<?= $item['id'] ?>">
-                                        <button class="p-1 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg">
-                                            <span class="material-symbols-outlined text-[18px]">delete</span>
+                                <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                        <button type="button" onclick='openEditModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES) ?>)' title="Edit PABX"
+                                            class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer">
+                                            <span class="material-symbols-outlined text-title-sm">edit</span>
                                         </button>
-                                    </form>
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Delete PABX entry <?= htmlspecialchars($item['local_number'], ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                            <?= getCsrfInput() ?>
+                                            <input type="hidden" name="action" value="delete_entry">
+                                            <input type="hidden" name="id" value="<?= $item['id'] ?>">
+                                            <button type="submit" title="Delete PABX" class="p-1 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer">
+                                                <span class="material-symbols-outlined text-title-sm">delete</span>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -726,190 +888,22 @@ require_once '../../includes/sidebar.php';
     </div>
 </div>
 
-<!-- Modal: Import -->
-<!-- Import Modal -->
-<div id="importModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" onclick="toggleModal('importModal')"></div>
-        <div class="relative bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-slate-200 dark:border-[#232b3d]">
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-[#232b3d] pb-3 mb-4">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span class="material-symbols-outlined text-amber-600">upload_file</span> Import PABX Directory from CSV
-                </h3>
-                <button type="button" onclick="toggleModal('importModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-
-            <form method="POST" enctype="multipart/form-data" class="space-y-4">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="import_csv">
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Select CSV File</label>
-                    <input type="file" name="csv_file" accept=".csv" required
-                        class="w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500/10 file:text-amber-600 hover:file:bg-amber-500/20 file:cursor-pointer border border-slate-200 dark:border-[#232b3d] rounded-xl p-2 bg-slate-50 dark:bg-[#101622]">
-                </div>
-
-                <div class="p-3 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                    <p class="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-[16px] text-amber-500">info</span> Supported Formats:
-                    </p>
-                    <p>&bull; Standard PABX Directory CSV format (6 columns matching system export).</p>
-                    <p>&bull; Columns: Local Number, IP Address, Department, Building, Floor, Display Name.</p>
-                    <p>&bull; Existing local number records are updated automatically.</p>
-                    <div class="pt-2">
-                        <a href="?download_template=csv" class="inline-flex items-center gap-1 font-bold text-emerald-500 hover:text-emerald-400 hover:underline">
-                            <span class="material-symbols-outlined text-[14px]">download</span> Download CSV Template
-                        </a>
-                    </div>
-                </div>
-
-                <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-                    <button type="button" onclick="toggleModal('importModal')" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d] transition-colors">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 flex items-center gap-1.5 shadow-sm transition-colors">
-                        <span class="material-symbols-outlined text-[16px]">upload</span> Upload &amp; Import
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Add Entry -->
-<div id="addEntryModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('addEntryModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Add New PABX Entry</h3>
-            <form method="POST">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="add_entry">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <input type="text" name="local_number" placeholder="Local Number (e.g., 1001)" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="ip_address" placeholder="IP Address (Optional)"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="department" placeholder="Department (Optional)"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <select name="building" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                        <option value="">Select Building</option>
-                        <?php foreach ($buildings as $b): ?>
-                            <option value="<?= htmlspecialchars($b) ?>">
-                                <?= htmlspecialchars($b) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                    <select name="floor" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                        <option value="">Select Floor</option>
-                        <option value="GF">GF</option>
-                        <option value="2F">2F</option>
-                        <option value="3F">3F</option>
-                        <option value="4F">4F</option>
-                        <option value="5F">5F</option>
-                        <option value="6F">6F</option>
-                        <option value="7F">7F</option>
-                    </select>
-                    <input type="text" name="display_name" placeholder="Display Name" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('addEntryModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Add
-                        Entry</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Edit Entry -->
-<div id="editEntryModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('editEntryModal')">
-        </div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Edit PABX Entry</h3>
-            <form method="POST">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="edit_entry">
-                <input type="hidden" name="id" id="edit_id">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Local Number</label>
-                        <input type="text" name="local_number" id="edit_local" required
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">IP Address</label>
-                        <input type="text" name="ip_address" id="edit_ip"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Department</label>
-                        <input type="text" name="department" id="edit_dept"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Building</label>
-                        <select name="building" id="edit_building" required
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                            <option value="">Select Building</option>
-                            <?php foreach ($buildings as $b): ?>
-                                <option value="<?= htmlspecialchars($b) ?>">
-                                    <?= htmlspecialchars($b) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Floor</label>
-                        <select name="floor" id="edit_floor" required
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                            <option value="">Select Floor</option>
-                            <option value="GF">GF</option>
-                            <option value="2F">2F</option>
-                            <option value="3F">3F</option>
-                            <option value="4F">4F</option>
-                            <option value="5F">5F</option>
-                            <option value="6F">6F</option>
-                            <option value="7F">7F</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Display Name</label>
-                        <input type="text" name="display_name" id="edit_display" required
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('editEntryModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Update
-                        Entry</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <script>
 
 
     function openEditModal(item) {
         document.getElementById('edit_id').value = item.id;
+        const badge = document.getElementById('editPabxBadge');
+        if (badge) badge.textContent = 'Local #' + (item.local_number || item.id);
         document.getElementById('edit_local').value = item.local_number;
         document.getElementById('edit_ip').value = item.ip_address || '';
         document.getElementById('edit_dept').value = item.department || '';
         document.getElementById('edit_building').value = item.building;
         document.getElementById('edit_floor').value = item.floor;
         document.getElementById('edit_display').value = item.display_name;
-        toggleModal('editEntryModal');
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('editEntryPanel', true, { focusSelector: '#edit_local', resetDirtyFromCurrent: true });
+        }
     }
 
     // Live Search Sync

@@ -37,45 +37,45 @@ try {
 ?>
 
 <!-- Top Satellite Switcher Tabs -->
-<div class="no-print flex items-center gap-1 border-b border-slate-200 dark:border-[#232b3d] pb-2 overflow-x-auto w-full mb-3">
+<div data-hsnm-refresh="comp-tabs" class="no-print flex items-center gap-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant pb-2 overflow-x-auto w-full mb-3">
     <a href="<?= BASE_URL ?>/modules/computers/" 
-       class="px-3 py-1.5 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-1.5 border-b-2 <?= $active_comp_tab === 'main' ? 'border-primary text-primary bg-primary/10' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130]' ?>">
+       class="px-3 py-1.5 font-label text-label-md rounded transition-colors flex items-center gap-1.5 border <?= $active_comp_tab === 'main' ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold' : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
         <span class="material-symbols-outlined text-[15px]">apartment</span>
         <span>Hospital (Main)</span>
-        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_comp_tab === 'main' ? 'bg-primary text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
+        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums <?= $active_comp_tab === 'main' ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container' : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface-variant dark:text-dark-on-surface-variant' ?>">
             <?= number_format($comp_tab_counts['main']) ?>
         </span>
     </a>
     <a href="<?= BASE_URL ?>/modules/jasmc_st/" 
-       class="px-3 py-1.5 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-1.5 border-b-2 <?= $active_comp_tab === 'jasmc_st' ? 'border-primary text-primary bg-primary/10' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130]' ?>">
+       class="px-3 py-1.5 font-label text-label-md rounded transition-colors flex items-center gap-1.5 border <?= $active_comp_tab === 'jasmc_st' ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold' : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
         <span class="material-symbols-outlined text-[15px]">location_on</span>
         <span>JASMC &mdash; Sto. Tomas</span>
-        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_comp_tab === 'jasmc_st' ? 'bg-primary text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
+        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums <?= $active_comp_tab === 'jasmc_st' ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container' : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface-variant dark:text-dark-on-surface-variant' ?>">
             <?= number_format($comp_tab_counts['jasmc_st']) ?>
         </span>
     </a>
     <a href="<?= BASE_URL ?>/modules/jasmc_vt/" 
-       class="px-3 py-1.5 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-1.5 border-b-2 <?= $active_comp_tab === 'jasmc_vt' ? 'border-primary text-primary bg-primary/10' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130]' ?>">
+       class="px-3 py-1.5 font-label text-label-md rounded transition-colors flex items-center gap-1.5 border <?= $active_comp_tab === 'jasmc_vt' ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold' : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
         <span class="material-symbols-outlined text-[15px]">location_on</span>
         <span>JASMC &mdash; Victoria Tarlac</span>
-        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_comp_tab === 'jasmc_vt' ? 'bg-primary text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
+        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums <?= $active_comp_tab === 'jasmc_vt' ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container' : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface-variant dark:text-dark-on-surface-variant' ?>">
             <?= number_format($comp_tab_counts['jasmc_vt']) ?>
         </span>
     </a>
     <a href="<?= BASE_URL ?>/modules/doh_jbl_cmc/" 
-       class="px-3 py-1.5 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-1.5 border-b-2 <?= $active_comp_tab === 'doh_jbl_cmc' ? 'border-primary text-primary bg-primary/10' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130]' ?>">
+       class="px-3 py-1.5 font-label text-label-md rounded transition-colors flex items-center gap-1.5 border <?= $active_comp_tab === 'doh_jbl_cmc' ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary font-semibold' : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
         <span class="material-symbols-outlined text-[15px]">location_on</span>
         <span>DOH-JBL-CMC</span>
-        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_comp_tab === 'doh_jbl_cmc' ? 'bg-primary text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
+        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums <?= $active_comp_tab === 'doh_jbl_cmc' ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container' : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface-variant dark:text-dark-on-surface-variant' ?>">
             <?= number_format($comp_tab_counts['doh_jbl_cmc']) ?>
         </span>
     </a>
     <a href="<?= BASE_URL ?>/modules/outsourced/" 
-       class="px-3 py-1.5 text-xs font-bold rounded-t-lg transition-colors flex items-center gap-1.5 border-b-2 <?= $active_comp_tab === 'outsourced' ? 'border-violet-500 text-violet-500 bg-violet-500/10' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130]' ?>"
+       class="px-3 py-1.5 font-label text-label-md rounded transition-colors flex items-center gap-1.5 border <?= $active_comp_tab === 'outsourced' ? 'border-violet-500 text-violet-400 bg-violet-500/10 font-semibold' : 'border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>"
        title="Outsourced / Donated Computers (JBL-OS-)">
         <span class="material-symbols-outlined text-[15px]">handshake</span>
         <span>Outsourced</span>
-        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono <?= $active_comp_tab === 'outsourced' ? 'bg-violet-500 text-white' : 'bg-slate-200 dark:bg-[#232b3d] text-slate-600 dark:text-slate-400' ?>">
+        <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums <?= $active_comp_tab === 'outsourced' ? 'bg-violet-500 text-white' : 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface-variant dark:text-dark-on-surface-variant' ?>">
             <?= number_format($comp_tab_counts['outsourced']) ?>
         </span>
     </a>

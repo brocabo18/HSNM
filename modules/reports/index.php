@@ -463,11 +463,11 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
     <!-- Page Header -->
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-6 mb-8 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d] no-print">
+    <header class="pb-gutter-md flex flex-col md:flex-row items-start md:items-end justify-between gap-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 no-print">
         <div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Reports</h2>
+            <h2 class="text-2xl font-bold text-light-on-surface dark:text-dark-on-surface">Reports</h2>
             <p class="text-sm text-slate-500 mt-1">Generate grouped summaries and extract data from any module.</p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
@@ -502,10 +502,10 @@ require_once '../../includes/sidebar.php';
             $is_active = $mod_key === $rpt_module;
         ?>
         <a href="?module=<?= $mod_key ?>&report_type=<?= array_key_first($mod_cfg['reports']) ?>&department=All"
-           class="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all
+           class="flex items-center gap-2 px-4 py-2 rounded text-xs font-bold transition-all
                   <?= $is_active
                         ? $mc['bg'] . ' text-white shadow-lg'
-                        : 'bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-400 hover:border-primary/30' ?>">
+                        : 'bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-400 hover:border-primary/30' ?>">
             <span class="material-symbols-outlined text-[16px]"><?= $mod_cfg['icon'] ?></span>
             <?= htmlspecialchars($mod_cfg['label']) ?>
         </a>
@@ -516,15 +516,15 @@ require_once '../../includes/sidebar.php';
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
         <!-- Left: Report Type Picker -->
         <div class="lg:col-span-1 no-print">
-            <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl p-4">
+            <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-4">
                 <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-3">Report Type</div>
                 <div class="space-y-1">
                     <?php foreach ($cfg['reports'] as $rkey => $rval): ?>
                     <a href="?module=<?= $rpt_module ?>&report_type=<?= $rkey ?>&department=<?= urlencode($dept_filter) ?>"
-                       class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors
+                       class="flex items-center gap-2 px-3 py-2 rounded text-xs font-medium transition-colors
                               <?= $rkey === $report_type
                                     ? $col['light'] . ' ' . $col['text'] . ' font-bold'
-                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-[#232b3d]' ?>">
+                                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
                         <span class="material-symbols-outlined text-[15px]">
                             <?php
                             $icons = ['location'=>'location_on','department'=>'business','os'=>'terminal','ms_office'=>'apps','processor'=>'memory',
@@ -546,7 +546,7 @@ require_once '../../includes/sidebar.php';
 
                 <?php if ($is_detail_list): ?>
                 <!-- Date Range Filter -->
-                <div class="mt-4 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
+                <div class="mt-4 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Filter by Date</div>
                     <form method="GET" class="space-y-2">
                         <input type="hidden" name="module" value="<?= htmlspecialchars($rpt_module) ?>">
@@ -556,19 +556,19 @@ require_once '../../includes/sidebar.php';
                         <div>
                             <label class="block text-[10px] text-slate-400 mb-1">From</label>
                             <input type="date" name="date_from" value="<?= htmlspecialchars($date_from) ?>"
-                                   class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-3 py-2 focus:ring-1 focus:ring-primary">
+                                   class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 text-xs rounded px-3 py-2 focus:ring-1 focus:ring-primary">
                         </div>
                         <div>
                             <label class="block text-[10px] text-slate-400 mb-1">To</label>
                             <input type="date" name="date_to" value="<?= htmlspecialchars($date_to) ?>"
-                                   class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-3 py-2 focus:ring-1 focus:ring-primary">
+                                   class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 text-xs rounded px-3 py-2 focus:ring-1 focus:ring-primary">
                         </div>
                         <div class="flex gap-2">
-                            <button type="submit" class="flex-1 text-xs font-bold py-2 rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+                            <button type="submit" class="flex-1 text-xs font-bold py-2 rounded bg-blue-600 text-white hover:bg-blue-700 transition-colors">
                                 Apply
                             </button>
                             <a href="?module=<?= $rpt_module ?>&report_type=<?= $report_type ?>&department=All&encoder=All"
-                               class="flex-1 text-xs font-bold py-2 rounded-xl bg-slate-100 dark:bg-[#232b3d] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#2a3347] transition-colors text-center">
+                               class="flex-1 text-xs font-bold py-2 rounded bg-slate-100 dark:bg-[#232b3d] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#2a3347] transition-colors text-center">
                                 Clear All
                             </a>
                         </div>
@@ -576,7 +576,7 @@ require_once '../../includes/sidebar.php';
                 </div>
                 <!-- Encoded By Filter for detail list -->
                 <?php if (!empty($encoder_values)): ?>
-                <div class="mt-4 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
+                <div class="mt-4 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Filter by Encoded By</div>
                     <form method="GET">
                         <input type="hidden" name="module" value="<?= htmlspecialchars($rpt_module) ?>">
@@ -585,7 +585,7 @@ require_once '../../includes/sidebar.php';
                         <input type="hidden" name="date_to" value="<?= htmlspecialchars($date_to) ?>">
                         <input type="hidden" name="department" value="<?= htmlspecialchars($dept_filter) ?>">
                         <select name="encoder" onchange="this.form.submit()"
-                                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-3 py-2 focus:ring-1 focus:ring-primary">
+                                class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 text-xs rounded px-3 py-2 focus:ring-1 focus:ring-primary">
                             <option value="All">All Encoders</option>
                             <?php foreach ($encoder_values as $ev): ?>
                             <option value="<?= htmlspecialchars($ev) ?>" <?= $encoder_filter === $ev ? 'selected' : '' ?>>
@@ -598,7 +598,7 @@ require_once '../../includes/sidebar.php';
                 <?php endif; ?>
                 <!-- Location Filter for detail list -->
                 <?php if (!empty($dept_values)): ?>
-                <div class="mt-4 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
+                <div class="mt-4 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Filter by Location</div>
                     <form method="GET">
                         <input type="hidden" name="module" value="<?= htmlspecialchars($rpt_module) ?>">
@@ -607,7 +607,7 @@ require_once '../../includes/sidebar.php';
                         <input type="hidden" name="date_to" value="<?= htmlspecialchars($date_to) ?>">
                         <input type="hidden" name="encoder" value="<?= htmlspecialchars($encoder_filter) ?>">
                         <select name="department" onchange="this.form.submit()"
-                                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-3 py-2 focus:ring-1 focus:ring-primary">
+                                class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 text-xs rounded px-3 py-2 focus:ring-1 focus:ring-primary">
                             <option value="All">All Locations</option>
                             <?php foreach ($dept_values as $dv): ?>
                             <option value="<?= htmlspecialchars($dv) ?>" <?= $dept_filter === $dv ? 'selected' : '' ?>>
@@ -620,7 +620,7 @@ require_once '../../includes/sidebar.php';
                 <?php endif; ?>
 
                 <?php elseif (!empty($dept_values) && $column !== $dept_col): ?>
-                <div class="mt-4 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
+                <div class="mt-4 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
                     <?php
                         // Determine the filter label based on what the dept_col represents
                         $filter_label = 'Filter';
@@ -637,7 +637,7 @@ require_once '../../includes/sidebar.php';
                         <input type="hidden" name="module" value="<?= htmlspecialchars($rpt_module) ?>">
                         <input type="hidden" name="report_type" value="<?= htmlspecialchars($report_type) ?>">
                         <select name="department" onchange="this.form.submit()"
-                                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 text-xs rounded-xl px-3 py-2 focus:ring-1 focus:ring-primary">
+                                class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 text-xs rounded px-3 py-2 focus:ring-1 focus:ring-primary">
                             <option value="All">All</option>
                             <?php foreach ($dept_values as $dv): ?>
                             <option value="<?= htmlspecialchars($dv) ?>" <?= $dept_filter === $dv ? 'selected' : '' ?>>
@@ -653,11 +653,11 @@ require_once '../../includes/sidebar.php';
 
             <!-- Summary Stats -->
             <div class="mt-4 grid grid-cols-2 gap-3">
-                <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3 text-center">
+                <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-3 text-center">
                     <div class="text-[10px] text-slate-500 uppercase font-bold mb-1"><?= $is_detail_list ? 'Total Records' : 'Total Records' ?></div>
                     <div class="text-xl font-bold <?= $col['text'] ?>"><?= number_format($is_detail_list ? $grand_total : $total_records) ?></div>
                 </div>
-                <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3 text-center">
+                <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-3 text-center">
                     <div class="text-[10px] text-slate-500 uppercase font-bold mb-1"><?= $is_detail_list ? 'Date Groups' : 'Unique Values' ?></div>
                     <div class="text-xl font-bold text-slate-700 dark:text-slate-200"><?= number_format($is_detail_list ? count($detail_grouped) : count($report_rows)) ?></div>
                 </div>
@@ -666,15 +666,15 @@ require_once '../../includes/sidebar.php';
 
         <!-- Right: Report Table -->
         <div class="lg:col-span-3 print:col-span-4">
-            <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm">
+            <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden shadow-sm">
                 <!-- Report Header -->
-                <div class="px-5 py-4 border-b border-slate-200 dark:border-[#232b3d] flex items-center justify-between">
+                <div class="px-5 py-4 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
                     <div class="flex items-center gap-3">
-                        <div class="size-9 rounded-xl <?= $col['light'] ?> flex items-center justify-center <?= $col['text'] ?>">
+                        <div class="size-9 rounded <?= $col['light'] ?> flex items-center justify-center <?= $col['text'] ?>">
                             <span class="material-symbols-outlined text-[20px]"><?= $cfg['icon'] ?></span>
                         </div>
                         <div>
-                            <div class="text-sm font-bold text-slate-900 dark:text-white"><?= htmlspecialchars($cfg['label']) ?></div>
+                            <div class="text-sm font-bold text-light-on-surface dark:text-dark-on-surface"><?= htmlspecialchars($cfg['label']) ?></div>
                             <div class="text-xs text-slate-500"><?= htmlspecialchars($rpt['label']) ?><?= $dept_filter !== 'All' ? ' — ' . htmlspecialchars($dept_filter) : '' ?><?= ($date_from || $date_to) ? ' · ' . ($date_from ?: '…') . ' → ' . ($date_to ?: 'now') : '' ?></div>
                         </div>
                     </div>
@@ -716,7 +716,7 @@ require_once '../../includes/sidebar.php';
                             $display_date = ($day !== '(No Date)') ? date('F j, Y', strtotime($day)) : '(No Date)';
                         ?>
                         <!-- Date group header -->
-                        <div class="px-5 py-2 bg-slate-50 dark:bg-[#141b28] border-b border-t border-slate-200 dark:border-[#232b3d] flex items-center justify-between sticky top-0 z-10">
+                        <div class="px-5 py-2 bg-light-surface-container dark:bg-dark-surface-container border-b border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between sticky top-0 z-10">
                             <div class="flex items-center gap-2">
                                 <span class="material-symbols-outlined text-[15px] <?= $col['text'] ?>">calendar_today</span>
                                 <span class="text-xs font-bold text-slate-700 dark:text-slate-200"><?= htmlspecialchars($display_date) ?></span>
@@ -728,7 +728,7 @@ require_once '../../includes/sidebar.php';
                         </div>
                         <table class="w-full text-left border-collapse">
                             <thead>
-                                <tr class="border-b border-slate-100 dark:border-[#232b3d]/60">
+                                <tr class="border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60/60">
                                     <th class="px-5 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider w-10">#</th>
                                     <th class="px-5 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">Control Number</th>
                                     <th class="px-5 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">End User</th>
@@ -738,7 +738,7 @@ require_once '../../includes/sidebar.php';
                                     <th class="px-5 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider no-print">Time</th>
                                 </tr>
                             </thead>
-                            <tbody class="divide-y divide-slate-100 dark:divide-[#232b3d]/60">
+                            <tbody class="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40">
                                 <?php foreach ($day_rows as $row):
                                     $row_num++;
                                     $time_str       = $row['encoded_at']  ? date('h:i A', strtotime($row['encoded_at']))  : '—';
@@ -807,7 +807,7 @@ require_once '../../includes/sidebar.php';
                         <?php endforeach; ?>
                     </div>
                     <!-- Grand total footer -->
-                    <div class="px-5 py-3 border-t-2 border-slate-200 dark:border-[#232b3d] bg-slate-50 dark:bg-[#141b28] flex items-center justify-between">
+                    <div class="px-5 py-3 border-t-2 border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex items-center justify-between">
                         <span class="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase">Grand Total</span>
                         <span class="text-sm font-bold <?= $col['text'] ?>"><?= number_format($grand_total) ?> records across <?= count($detail_grouped) ?> date<?= count($detail_grouped) !== 1 ? 's' : '' ?></span>
                     </div>
@@ -823,7 +823,7 @@ require_once '../../includes/sidebar.php';
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="border-b border-slate-200 dark:border-[#232b3d] bg-slate-50 dark:bg-[#141b28]">
+                            <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
                                 <th class="px-5 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider">#</th>
                                 <th class="px-5 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider"><?= htmlspecialchars($rpt['label']) ?></th>
                                 <th class="px-5 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider text-right w-24">Count</th>
@@ -831,7 +831,7 @@ require_once '../../includes/sidebar.php';
                                 <th class="px-5 py-3 text-[10px] font-bold text-slate-500 uppercase tracking-wider w-48 no-print">Distribution</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100 dark:divide-[#232b3d]/60">
+                        <tbody class="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40">
                             <?php foreach ($report_rows as $idx => $row):
                                 $count  = (int)$row['count'];
                                 $pct    = $grand_total > 0 ? round(($count / $grand_total) * 100, 1) : 0;
@@ -841,7 +841,7 @@ require_once '../../includes/sidebar.php';
                             <tr class="hover:bg-slate-50 dark:hover:bg-[#1e2738] transition-colors">
                                 <td class="px-5 py-3 text-xs text-slate-400 font-mono"><?= $idx + 1 ?></td>
                                 <td class="px-5 py-3">
-                                    <span class="text-sm font-medium <?= $is_none ? 'text-slate-400 italic' : 'text-slate-900 dark:text-white' ?>">
+                                    <span class="text-sm font-medium <?= $is_none ? 'text-slate-400 italic' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                         <?= htmlspecialchars($row['value'] ?: '(Not specified)') ?>
                                     </span>
                                 </td>
@@ -863,7 +863,7 @@ require_once '../../includes/sidebar.php';
                             <?php endforeach; ?>
                         </tbody>
                         <tfoot>
-                            <tr class="border-t-2 border-slate-200 dark:border-[#232b3d] bg-slate-50 dark:bg-[#141b28]">
+                            <tr class="border-t-2 border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
                                 <td colspan="2" class="px-5 py-3 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Total</td>
                                 <td class="px-5 py-3 text-right text-sm font-bold <?= $col['text'] ?>"><?= number_format($grand_total) ?></td>
                                 <td class="px-5 py-3 text-right text-xs font-bold text-slate-600 dark:text-slate-300">100%</td>
@@ -891,7 +891,7 @@ require_once '../../includes/sidebar.php';
     }
 
     .overflow-x-auto, .overflow-hidden { overflow: visible !important; }
-    .rounded-2xl, .rounded-xl { border-radius: 0 !important; }
+    .rounded-md, .rounded { border-radius: 0 !important; }
     .shadow-sm { box-shadow: none !important; }
 
     body { background: white !important; }

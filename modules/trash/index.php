@@ -9,6 +9,7 @@ $current_role     = $_SESSION['role']       ?? 'viewer';
 $can_manage       = in_array($current_role, ['admin', 'editor']);
 
 // ── Handle Restore / Permanent Delete ────────────────────────────────────────
+$isAjaxPost = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest' || !empty($_POST['ajax']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error_msg = "Security validation failed. Please refresh and try again.";
@@ -96,6 +97,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
+
+    if ($isAjaxPost) {
+        header('Content-Type: application/json');
+        if ($error_msg) {
+            echo json_encode(['ok' => false, 'error' => strip_tags($error_msg)]);
+        } else {
+            echo json_encode(['ok' => true, 'message' => strip_tags($success_msg)]);
+        }
+        exit;
+    }
 }
 
 // ── Fetch trashed records ─────────────────────────────────────────────────────
@@ -115,94 +126,88 @@ $page_title = "Trash";
 require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-<div class="max-w-screen-xl mx-auto">
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
 
+    <div id="ajax-toast" class="hidden rounded px-4 py-2.5 text-sm font-medium flex items-center justify-between gap-3 border"></div>
+
+    <div data-hsnm-refresh="trash-workspace" class="space-y-gutter-lg">
     <!-- Page Header -->
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col gap-3 border-b border-slate-200 dark:border-[#232b3d]">
-        <div class="flex items-center justify-between flex-wrap gap-3">
-            <div class="flex items-center gap-3">
-                <span class="material-symbols-outlined text-3xl text-red-500">delete</span>
-                <div>
-                    <h1 class="text-xl font-extrabold text-slate-800 dark:text-white">Trash</h1>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">Deleted computers — restore or permanently remove</p>
-                </div>
-            </div>
-            <div class="flex items-center gap-2 flex-wrap">
-                <a href="<?= BASE_URL ?>/modules/computers/"
-                   class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#232b3d] hover:bg-slate-200 dark:hover:bg-[#2d374d] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#323d54] transition">
-                    <span class="material-symbols-outlined text-[15px]">arrow_back</span> Back to App
-                </a>
-                <?php if ($current_role === 'admin' && $total > 0): ?>
-                    <!-- Restore All -->
-                    <form method="POST" onsubmit="return confirm('Restore all <?= $total ?> trashed computers?')">
-                        <?= getCsrfInput() ?>
-                        <input type="hidden" name="action" value="restore_all">
-                        <button class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow transition">
-                            <span class="material-symbols-outlined text-[15px]">restore_from_trash</span> Restore All
-                        </button>
-                    </form>
-                    <!-- Empty Trash -->
-                    <form method="POST" onsubmit="return confirm('⚠️ Permanently delete ALL <?= $total ?> trashed records? This CANNOT be undone.')">
-                        <?= getCsrfInput() ?>
-                        <input type="hidden" name="action" value="empty_trash">
-                        <button class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white shadow transition">
-                            <span class="material-symbols-outlined text-[15px]">delete_forever</span> Empty Trash
-                        </button>
-                    </form>
-                <?php endif; ?>
-            </div>
+    <header class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+        <div class="flex flex-col gap-1">
+            <span class="text-label-sm uppercase tracking-wider text-light-error dark:text-dark-error font-semibold">Recycle Bin</span>
+            <h1 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background">Trash</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline">Deleted computers — restore to inventory or permanently remove.</p>
         </div>
+        <div class="flex items-center gap-gutter-sm flex-wrap">
+            <a href="<?= BASE_URL ?>/modules/computers/"
+               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded text-label-md bg-light-surface-container-low dark:bg-dark-surface-container-low hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant transition-colors">
+                <span class="material-symbols-outlined text-[16px]">arrow_back</span> Back to Computers
+            </a>
+            <?php if ($current_role === 'admin' && $total > 0): ?>
+                <!-- Restore All -->
+                <form method="POST" data-ajax-form data-ajax-confirm="Restore all <?= $total ?> trashed computers back to inventory?">
+                    <?= getCsrfInput() ?>
+                    <input type="hidden" name="action" value="restore_all">
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded text-label-md font-semibold bg-light-primary-container hover:opacity-90 text-light-on-primary-container transition-opacity">
+                        <span class="material-symbols-outlined text-[16px]">restore_from_trash</span> Restore All
+                    </button>
+                </form>
+                <!-- Empty Trash -->
+                <form method="POST" data-ajax-form data-ajax-confirm="Permanently delete ALL <?= $total ?> trashed records? This CANNOT be undone.">
+                    <?= getCsrfInput() ?>
+                    <input type="hidden" name="action" value="empty_trash">
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded text-label-md font-semibold bg-light-error-container/70 dark:bg-dark-error-container/40 hover:opacity-90 text-light-on-error-container dark:text-dark-error border border-light-error/30 dark:border-dark-error/30 transition-opacity">
+                        <span class="material-symbols-outlined text-[16px]">delete_forever</span> Empty Trash
+                    </button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </header>
 
-        <!-- Search bar -->
-        <form method="GET" class="flex gap-2">
+    <!-- Search bar -->
+    <form method="GET" data-hsnm-filter-form class="flex flex-wrap items-center gap-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-3">
+        <div class="relative flex-1 min-w-[220px]">
+            <span class="material-symbols-outlined text-[18px] text-light-outline dark:text-dark-outline absolute left-3 top-1/2 -translate-y-1/2">search</span>
             <input type="text" name="search" value="<?= htmlspecialchars($search) ?>"
                 placeholder="Search by control #, user, department, IP…"
-                class="flex-1 bg-white dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-primary/50">
-            <button class="px-4 py-2 bg-primary text-white rounded-xl text-sm font-bold hover:bg-primary/90 transition">Search</button>
-            <?php if ($search): ?>
-                <a href="?" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-100 dark:bg-[#232b3d] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-[#2a3347]">Clear</a>
-            <?php endif; ?>
-        </form>
-    </header>
+                class="w-full pl-9 pr-3 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded text-body-md text-light-on-surface dark:text-dark-on-surface placeholder-light-outline dark:placeholder-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary">
+        </div>
+        <button type="submit" class="px-4 py-2 bg-light-primary-container hover:opacity-90 text-light-on-primary-container rounded text-label-md font-semibold transition-opacity">Filter</button>
+        <?php if ($search): ?>
+            <a href="?" class="px-3.5 py-2 rounded text-label-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">Clear</a>
+        <?php endif; ?>
+        <span class="text-body-sm text-light-outline dark:text-dark-outline ml-auto px-2">
+            <?= $total ?> item<?= $total !== 1 ? 's' : '' ?> in trash<?= $search ? ' (filtered)' : '' ?>
+        </span>
+    </form>
 
     <!-- Alerts -->
     <?php if ($success_msg): ?>
-        <div class="mb-4 px-4 py-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-300 dark:border-emerald-700 rounded-xl text-emerald-700 dark:text-emerald-300 text-sm flex items-center gap-2">
+        <div class="px-4 py-3 bg-emerald-500/15 border border-emerald-500/30 rounded text-light-primary dark:text-dark-primary text-body-md flex items-center gap-2">
             <span class="material-symbols-outlined text-[18px]">check_circle</span>
             <span><?= $success_msg ?></span>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-4 px-4 py-3 bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-700 rounded-xl text-red-700 dark:text-red-300 text-sm flex items-center gap-2">
+        <div class="px-4 py-3 bg-light-error-container/60 dark:bg-dark-error-container/40 border border-light-error/30 dark:border-dark-error/30 rounded text-light-on-error-container dark:text-dark-error text-body-md flex items-center gap-2">
             <span class="material-symbols-outlined text-[18px]">error</span>
             <span><?= htmlspecialchars($error_msg) ?></span>
         </div>
     <?php endif; ?>
 
-    <!-- Stats bar -->
-    <div class="flex items-center gap-3 mb-4">
-        <span class="text-xs text-slate-500 dark:text-slate-400">
-            <?= $total ?> item<?= $total !== 1 ? 's' : '' ?> in trash
-            <?= $search ? ' (filtered)' : '' ?>
-        </span>
-        <?php if ($total > 0): ?>
-            <span class="text-[10px] px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 font-bold"><?= $total ?></span>
-        <?php endif; ?>
-    </div>
-
     <?php if (empty($trashed)): ?>
         <!-- Empty state -->
-        <div class="flex flex-col items-center justify-center py-24 text-slate-400 dark:text-slate-600">
-            <span class="material-symbols-outlined text-7xl mb-4">delete_sweep</span>
-            <p class="text-lg font-semibold">Trash is empty</p>
-            <p class="text-sm mt-1">Deleted computers will appear here and can be restored.</p>
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md flex flex-col items-center justify-center py-20 text-light-outline dark:text-dark-outline">
+            <span class="material-symbols-outlined text-6xl mb-3">delete_sweep</span>
+            <p class="text-title-sm text-light-on-surface dark:text-dark-on-surface">Trash is empty</p>
+            <p class="text-body-sm mt-1">Deleted computers will appear here and can be restored.</p>
         </div>
     <?php else: ?>
         <!-- Trash Table -->
-        <div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <table class="w-full text-xs text-left">
-                <thead class="bg-slate-50 dark:bg-[#151c2c] text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-wider">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase text-[11px] font-semibold tracking-wider border-b border-light-outline-variant dark:border-dark-outline-variant">
                     <tr>
                         <th class="px-4 py-3">Control #</th>
                         <th class="px-4 py-3">End User</th>
@@ -214,18 +219,18 @@ require_once '../../includes/sidebar.php';
                         <th class="px-4 py-3 text-right">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 dark:divide-[#232b3d]">
+                <tbody class="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40 text-body-sm">
                     <?php foreach ($trashed as $row): ?>
-                    <tr class="bg-white dark:bg-[#1a2130] hover:bg-red-50/30 dark:hover:bg-red-900/10 transition group">
-                        <td class="px-4 py-3 font-mono font-semibold text-slate-700 dark:text-slate-200">
+                    <tr class="hover:bg-light-surface-container-high/40 dark:hover:bg-dark-surface-container-high/40 transition-colors">
+                        <td class="px-4 py-3 font-mono font-semibold text-light-on-surface dark:text-dark-on-surface">
                             <?= htmlspecialchars($row['control_number'] ?? '—') ?>
                         </td>
-                        <td class="px-4 py-3 text-slate-600 dark:text-slate-300"><?= htmlspecialchars($row['end_user'] ?? '—') ?></td>
-                        <td class="px-4 py-3 text-slate-500 dark:text-slate-400"><?= htmlspecialchars($row['department'] ?? '—') ?></td>
-                        <td class="px-4 py-3 text-slate-500 dark:text-slate-400"><?= htmlspecialchars($row['system_unit'] ?? '—') ?></td>
-                        <td class="px-4 py-3 font-mono text-slate-500 dark:text-slate-400"><?= htmlspecialchars($row['ip_address'] ?? '—') ?></td>
-                        <td class="px-4 py-3 text-slate-500 dark:text-slate-400"><?= htmlspecialchars($row['deleted_by'] ?? '—') ?></td>
-                        <td class="px-4 py-3 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        <td class="px-4 py-3 text-light-on-surface dark:text-dark-on-surface"><?= htmlspecialchars($row['end_user'] ?? '—') ?></td>
+                        <td class="px-4 py-3 text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($row['department'] ?? '—') ?></td>
+                        <td class="px-4 py-3 text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($row['system_unit'] ?? '—') ?></td>
+                        <td class="px-4 py-3 font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($row['ip_address'] ?? '—') ?></td>
+                        <td class="px-4 py-3 text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($row['deleted_by'] ?? '—') ?></td>
+                        <td class="px-4 py-3 text-light-outline dark:text-dark-outline whitespace-nowrap">
                             <?php if ($row['deleted_at']): ?>
                                 <span title="<?= htmlspecialchars($row['deleted_at']) ?>">
                                     <?= date('M d, Y g:i A', strtotime($row['deleted_at'])) ?>
@@ -233,54 +238,54 @@ require_once '../../includes/sidebar.php';
                             <?php else: ?>—<?php endif; ?>
                         </td>
                         <td class="px-4 py-3 text-right">
-                            <div class="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition">
+                            <div class="flex items-center justify-end gap-1.5">
                                 <!-- Restore -->
                                 <?php if ($can_manage): ?>
-                                <form method="POST" class="inline"
-                                    onsubmit="return confirm('Restore <?= htmlspecialchars(addslashes($row['control_number'] ?? 'this computer')) ?> back to inventory?')">
+                                <form method="POST" class="inline" data-ajax-form
+                                    data-ajax-confirm="Restore <?= htmlspecialchars($row['control_number'] ?? 'this computer') ?> back to inventory?">
                                     <?= getCsrfInput() ?>
                                     <input type="hidden" name="action" value="restore">
                                     <input type="hidden" name="id"     value="<?= (int)$row['id'] ?>">
                                     <button type="submit"
-                                        class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500 hover:bg-emerald-600 text-white shadow transition"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-light-primary-container hover:opacity-90 text-light-on-primary-container transition-opacity"
                                         title="Restore to inventory">
-                                        <span class="material-symbols-outlined text-[13px]">restore_from_trash</span> Restore
+                                        <span class="material-symbols-outlined text-[14px]">restore_from_trash</span> Restore
                                     </button>
                                 </form>
                                 <?php endif; ?>
                                 <!-- Permanent Delete (admin only) -->
                                 <?php if ($current_role === 'admin'): ?>
-                                <form method="POST" class="inline"
-                                    onsubmit="return confirm('⚠️ Permanently delete <?= htmlspecialchars(addslashes($row['control_number'] ?? 'this record')) ?>? This CANNOT be undone.')">
+                                <form method="POST" class="inline" data-ajax-form
+                                    data-ajax-confirm="Permanently delete <?= htmlspecialchars($row['control_number'] ?? 'this record') ?>? This CANNOT be undone.">
                                     <?= getCsrfInput() ?>
                                     <input type="hidden" name="action" value="permanent_delete">
                                     <input type="hidden" name="id"     value="<?= (int)$row['id'] ?>">
                                     <button type="submit"
-                                        class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white shadow transition"
+                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold bg-light-error-container/70 dark:bg-dark-error-container/40 hover:opacity-90 text-light-on-error-container dark:text-dark-error border border-light-error/30 dark:border-dark-error/30 transition-opacity"
                                         title="Permanently delete — cannot be undone">
-                                        <span class="material-symbols-outlined text-[13px]">delete_forever</span> Delete
+                                        <span class="material-symbols-outlined text-[14px]">delete_forever</span> Delete
                                     </button>
                                 </form>
                                 <?php endif; ?>
                             </div>
                         </td>
                     </tr>
-                    <!-- Expandable details row -->
-                    <tr class="bg-slate-50/50 dark:bg-[#151c2c]/50 border-t-0">
-                        <td colspan="8" class="px-4 pb-3 pt-0">
-                            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-1 text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-                                <span><span class="font-semibold">OS:</span> <?= htmlspecialchars($row['os'] ?? '—') ?></span>
-                                <span><span class="font-semibold">Processor:</span> <?= htmlspecialchars($row['processor'] ?? '—') ?></span>
-                                <span><span class="font-semibold">Memory:</span> <?= htmlspecialchars($row['memory'] ?? '—') ?></span>
-                                <span><span class="font-semibold">Storage:</span> <?= htmlspecialchars($row['storage'] ?? '—') ?></span>
-                                <span><span class="font-semibold">MAC:</span> <?= htmlspecialchars($row['mac_address'] ?? '—') ?></span>
-                                <span><span class="font-semibold">Status:</span> <?= htmlspecialchars($row['status'] ?? '—') ?></span>
-                                <span><span class="font-semibold">Endpoint Secure:</span> <?= $row['endpoint_secure'] === 'Y' ? 'Yes' : 'No' ?></span>
-                                <span><span class="font-semibold">Firewall:</span> <?= $row['firewall'] === 'Y' ? 'Yes' : 'No' ?></span>
-                                <span><span class="font-semibold">Encoded By:</span> <?= htmlspecialchars($row['encoded_by'] ?? '—') ?></span>
-                                <span><span class="font-semibold">Checked By:</span> <?= htmlspecialchars($row['checked_by'] ?? '—') ?></span>
+                    <!-- Metadata details row -->
+                    <tr class="bg-light-surface-container-lowest/40 dark:bg-dark-surface-container-lowest/40">
+                        <td colspan="8" class="px-4 pb-2.5 pt-1.5">
+                            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-x-6 gap-y-1 text-[11px] text-light-outline dark:text-dark-outline">
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">OS:</span> <?= htmlspecialchars($row['os'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Processor:</span> <?= htmlspecialchars($row['processor'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Memory:</span> <?= htmlspecialchars($row['memory'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Storage:</span> <?= htmlspecialchars($row['storage'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">MAC:</span> <?= htmlspecialchars($row['mac_address'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Status:</span> <?= htmlspecialchars($row['status'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Endpoint Secure:</span> <?= $row['endpoint_secure'] === 'Y' ? 'Yes' : 'No' ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Firewall:</span> <?= $row['firewall'] === 'Y' ? 'Yes' : 'No' ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Encoded By:</span> <?= htmlspecialchars($row['encoded_by'] ?? '—') ?></span>
+                                <span><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Checked By:</span> <?= htmlspecialchars($row['checked_by'] ?? '—') ?></span>
                                 <?php if ($row['remarks']): ?>
-                                <span class="col-span-2"><span class="font-semibold">Remarks:</span> <?= htmlspecialchars($row['remarks']) ?></span>
+                                <span class="col-span-2"><span class="font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">Remarks:</span> <?= htmlspecialchars($row['remarks']) ?></span>
                                 <?php endif; ?>
                             </div>
                         </td>
@@ -289,8 +294,9 @@ require_once '../../includes/sidebar.php';
                 </tbody>
             </table>
         </div>
+        </div>
     <?php endif; ?>
-</div>
+    </div>
 </div>
 
 <?php require_once '../../includes/footer.php'; ?>

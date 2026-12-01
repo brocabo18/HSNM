@@ -199,6 +199,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $tl = (int)($pdo->query("SELECT COUNT(*) FROM office_licenses")->fetchColumn() ?: 0);
+    $wk = (int)($pdo->query("SELECT COUNT(*) FROM office_licenses WHERE product_key IS NOT NULL AND product_key != ''")->fetchColumn() ?: 0);
+    $we = (int)($pdo->query("SELECT COUNT(*) FROM office_licenses WHERE email IS NOT NULL AND email != ''")->fetchColumn() ?: 0);
+    $uv = (int)($pdo->query("SELECT COUNT(DISTINCT ms_office_version) FROM office_licenses WHERE ms_office_version IS NOT NULL AND ms_office_version != ''")->fetchColumn() ?: 0);
+    $ud = (int)($pdo->query("SELECT COUNT(DISTINCT department) FROM office_licenses WHERE department IS NOT NULL AND department != ''")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'       => $tl,
+            'with_keys'   => $wk,
+            'with_emails' => $we,
+            'versions'    => $uv,
+            'depts'       => $ud,
+        ],
+    ]);
+    exit;
+}
+
 // --- Data Fetching & Search ---
 $search_term = $_GET['search'] ?? '';
 $version_filter = $_GET['version'] ?? '';
@@ -334,106 +357,202 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
     <!-- Page Header -->
-    <div class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 no-print">
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
         <div>
-            <div class="flex items-center gap-2 mb-1">
-                <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">License Management</span>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">License Management</span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">MS Office Licenses</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Manage Microsoft Office product keys, accounts, and version activations.</p>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">MS Office Licenses</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Manage Microsoft Office product keys, accounts, and version activations.</p>
         </div>
-        <div class="no-print flex items-center gap-2 flex-wrap">
-            <button onclick="toggleModal('addModal')"
-                class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">add</span> Add License
+        <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" onclick="toggleInlinePanel('addLicensePanel')"
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                <span class="material-symbols-outlined text-title-md">add</span>
+                <span>Add License</span>
             </button>
-            <form method="POST" onsubmit="return confirm('Sync MS Office versions from Computer Inventory into all matching license records?');" style="display:inline; margin:0;">
+            <form method="POST" data-ajax-form data-ajax-confirm="Sync MS Office versions from Computer Inventory into all matching license records?" data-reset-on-success="false" data-close-on-success="false" class="inline">
                 <?= getCsrfInput() ?>
                 <input type="hidden" name="action" value="sync_from_computers">
                 <button type="submit"
-                    class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">sync</span> Sync from Computers
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md text-violet-400">sync</span>
+                    <span>Sync from Computers</span>
                 </button>
             </form>
             <a href="?export=csv"
-                class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">download</span> Export CSV
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
+                <span>Export CSV</span>
             </a>
-            <button onclick="printData()"
-                class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">print</span> Print
+            <button type="button" onclick="printData()"
+                class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                <span class="material-symbols-outlined text-title-md">print</span>
+                <span>Print</span>
             </button>
         </div>
-    </div>
+    </header>
 
     <!-- Notification Alerts -->
     <?php if ($success_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">check_circle</span>
-                <?= htmlspecialchars($success_msg) ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">error</span>
-                <?= htmlspecialchars($error_msg) ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
-    <!-- Stats Cards Grid -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Licenses</span>
-                <span class="material-symbols-outlined text-primary text-base">workspace_premium</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_licenses) ?></p>
-            <span class="text-[10px] text-slate-400">Total registered licenses</span>
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Product Keys</span>
-                <span class="material-symbols-outlined text-emerald-500 text-base">vpn_key</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($with_keys) ?></p>
-            <span class="text-[10px] text-slate-400">Keys registered</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Account Emails</span>
-                <span class="material-symbols-outlined text-amber-500 text-base">mail</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($with_emails) ?></p>
-            <span class="text-[10px] text-slate-400">Active accounts linked</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Versions</span>
-                <span class="material-symbols-outlined text-purple-500 text-base">app_registration</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($unique_versions) ?></p>
-            <span class="text-[10px] text-slate-400">Distinct editions</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Departments</span>
-                <span class="material-symbols-outlined text-blue-500 text-base">corporate_fare</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-blue-400"><?= number_format($unique_depts) ?></p>
-            <span class="text-[10px] text-slate-400">Covered divisions</span>
-        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
 
+    <!-- Stats Cards Grid -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Licenses</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">workspace_premium</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_licenses) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Total registered licenses</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Product Keys</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">vpn_key</span>
+            </div>
+            <span data-kpi="with_keys" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($with_keys) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Keys registered</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Account Emails</span>
+                <span class="material-symbols-outlined text-title-md text-amber-500">mail</span>
+            </div>
+            <span data-kpi="with_emails" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($with_emails) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Active accounts linked</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Versions</span>
+                <span class="material-symbols-outlined text-title-md text-indigo-400">app_registration</span>
+            </div>
+            <span data-kpi="versions" class="font-headline text-headline-md tabular-nums text-indigo-400"><?= number_format($unique_versions) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Distinct editions</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Departments</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">corporate_fare</span>
+            </div>
+            <span data-kpi="depts" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($unique_depts) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Covered divisions</span>
+        </div>
+    </section>
+
+    <?php
+    $ofc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+    $olbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    ?>
+
+    <!-- Inline AJAX Panel 1: Add License -->
+    <section id="addLicensePanel" data-panel-group="office" aria-labelledby="inline-add-office-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">workspace_premium</span>
+                <h2 id="inline-add-office-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add New License</h2>
+            </div>
+            <button type="button" data-close-panel="addLicensePanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="add_license">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Control Number <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="control_number" required class="<?= $ofc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Department</span><input type="text" name="department" class="<?= $ofc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">MS Office Version</span><input type="text" name="ms_office_version" class="<?= $ofc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Product Key</span><input type="text" name="product_key" class="<?= $ofc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Email</span><input type="email" name="email" class="<?= $ofc ?>"></label>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $olbl ?>">Password</span>
+                    <div class="relative">
+                        <input type="password" name="password" id="add_office_pass" class="<?= $ofc ?> pr-10 font-mono">
+                        <button type="button" data-toggle-password="add_office_pass" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"><span class="material-symbols-outlined text-[18px]">visibility</span></button>
+                    </div>
+                </div>
+                <label class="sm:col-span-2 lg:col-span-3 flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Remarks</span><textarea name="remarks" rows="2" class="<?= $ofc ?> resize-y"></textarea></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addLicensePanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save License</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 2: Edit License -->
+    <section id="editLicensePanel" data-panel-group="office" data-inline-edit-panel aria-labelledby="inline-edit-office-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                <h2 id="inline-edit-office-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit License</h2>
+                <span id="editOfficeBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-light-primary dark:text-dark-primary"></span>
+            </div>
+            <button type="button" data-close-panel="editLicensePanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="edit_license">
+            <input type="hidden" name="id" id="edit_id">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Control Number <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="control_number" id="edit_control" required class="<?= $ofc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Department</span><input type="text" name="department" id="edit_dept" class="<?= $ofc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">MS Office Version</span><input type="text" name="ms_office_version" id="edit_version" class="<?= $ofc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Product Key</span><input type="text" name="product_key" id="edit_key" class="<?= $ofc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Email</span><input type="email" name="email" id="edit_email" class="<?= $ofc ?>"></label>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $olbl ?>">Password</span>
+                    <div class="relative">
+                        <input type="password" name="password" id="edit_pass" class="<?= $ofc ?> pr-10 font-mono">
+                        <button type="button" data-toggle-password="edit_pass" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"><span class="material-symbols-outlined text-[18px]">visibility</span></button>
+                    </div>
+                </div>
+                <label class="sm:col-span-2 lg:col-span-3 flex flex-col gap-gutter-xs"><span class="<?= $olbl ?>">Remarks</span><textarea name="remarks" id="edit_remarks" rows="2" class="<?= $ofc ?> resize-y"></textarea></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="editLicensePanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Update</button>
+            </div>
+        </form>
+    </section>
+
     <!-- Filter / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <div class="relative flex-1 min-w-[200px]">
                 <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
@@ -486,12 +605,12 @@ require_once '../../includes/sidebar.php';
     </div>
 
     <!-- Table -->
-    <div
-        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm">
+    <div data-hsnm-refresh="table"
+        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
                         <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase w-10 text-center">
                             <input type="checkbox" onclick="toggleAll(this)"
                                 class="rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]">
@@ -550,19 +669,21 @@ require_once '../../includes/sidebar.php';
                                         <span class="text-slate-400 text-[10px]">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="px-2 py-1 text-right flex items-center justify-end gap-1">
-                                    <button onclick='openEditModal(<?= json_encode($item) ?>)'
-                                        class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg">
-                                        <span class="material-symbols-outlined text-[18px]">edit</span>
-                                    </button>
-                                    <form method="POST" onsubmit="return confirm('Delete this license?');">
-                                        <?= getCsrfInput() ?>
-                                        <input type="hidden" name="action" value="delete_license">
-                                        <input type="hidden" name="id" value="<?= $item['id'] ?>">
-                                        <button class="p-1 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg">
-                                            <span class="material-symbols-outlined text-[18px]">delete</span>
+                                <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                        <button type="button" onclick='openEditModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES) ?>)' title="Edit license"
+                                            class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer">
+                                            <span class="material-symbols-outlined text-title-sm">edit</span>
                                         </button>
-                                    </form>
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Delete license <?= htmlspecialchars($item['control_number'] ?: ('#' . $item['id']), ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                            <?= getCsrfInput() ?>
+                                            <input type="hidden" name="action" value="delete_license">
+                                            <input type="hidden" name="id" value="<?= $item['id'] ?>">
+                                            <button type="submit" title="Delete license" class="p-1 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer">
+                                                <span class="material-symbols-outlined text-title-sm">delete</span>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -598,99 +719,6 @@ require_once '../../includes/sidebar.php';
     </div>
 </div>
 
-<!-- Add Modal -->
-<div id="addModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('addModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Add New License</h3>
-            <form method="POST">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="add_license">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <input type="text" name="control_number" placeholder="Control Number" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="department" placeholder="Department"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="ms_office_version" placeholder="MS Office Version"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="product_key" placeholder="Product Key"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="email" name="email" placeholder="Email"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="password" placeholder="Password"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <textarea name="remarks" placeholder="Remarks" rows="2"
-                        class="col-span-2 w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 resize-none"></textarea>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('addModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Edit Modal -->
-<div id="editModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('editModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Edit License</h3>
-            <form method="POST">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="edit_license">
-                <input type="hidden" name="id" id="edit_id">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Control Number</label>
-                        <input type="text" name="control_number" id="edit_control" required
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Department</label>
-                        <input type="text" name="department" id="edit_dept"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">MS Office Version</label>
-                        <input type="text" name="ms_office_version" id="edit_version"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Product Key</label>
-                        <input type="text" name="product_key" id="edit_key"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Email</label>
-                        <input type="email" name="email" id="edit_email"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Password</label>
-                        <input type="text" name="password" id="edit_pass"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    </div>
-                    <div class="col-span-2">
-                        <label class="block text-xs font-medium text-slate-400 mb-1">Remarks</label>
-                        <textarea name="remarks" id="edit_remarks" rows="2"
-                            class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 resize-none"></textarea>
-                    </div>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('editModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Update</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 
 <script>
     // Live Search Sync with AbortController
@@ -746,6 +774,8 @@ require_once '../../includes/sidebar.php';
 
     function openEditModal(item) {
         document.getElementById('edit_id').value = item.id;
+        const badge = document.getElementById('editOfficeBadge');
+        if (badge) badge.textContent = item.control_number || ('ID #' + item.id);
         document.getElementById('edit_control').value = item.control_number;
         document.getElementById('edit_dept').value = item.department;
         document.getElementById('edit_version').value = item.ms_office_version;
@@ -753,7 +783,9 @@ require_once '../../includes/sidebar.php';
         document.getElementById('edit_email').value = item.email;
         document.getElementById('edit_pass').value = item.password;
         document.getElementById('edit_remarks').value = item.remarks || '';
-        toggleModal('editModal');
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('editLicensePanel', true, { focusSelector: '#edit_control', resetDirtyFromCurrent: true });
+        }
     }
 
     function toggleAll(source) {

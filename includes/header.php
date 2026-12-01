@@ -93,14 +93,131 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             theme: {
                 extend: {
                     colors: {
-                        primary: '#10b981',
-                        'background-dark': '#101622',
-                        'background-light': '#1a2130',
-                        'border-dark': '#232b3d',
+                        // Legacy aliases (mapped to new palette for smooth compatibility)
+                        primary: '#10B981',
+                        'primary-hover': '#059669',
+                        'background-dark': '#0D141E',
+                        'background-light': '#151C26',
+                        'border-dark': '#3C4A42',
+                        // HSNM Design System Tokens
+                        'light-primary': '#006C49',
+                        'light-on-primary': '#FFFFFF',
+                        'light-primary-container': '#10B981',
+                        'light-on-primary-container': '#00422B',
+                        'light-secondary': '#376850',
+                        'light-on-secondary': '#FFFFFF',
+                        'light-secondary-container': '#B7EBCE',
+                        'light-on-secondary-container': '#3C6C54',
+                        'light-tertiary': '#A43A3A',
+                        'light-on-tertiary': '#FFFFFF',
+                        'light-tertiary-container': '#FC7C78',
+                        'light-on-tertiary-container': '#711419',
+                        'light-error': '#BA1A1A',
+                        'light-on-error': '#FFFFFF',
+                        'light-error-container': '#FFDAD6',
+                        'light-on-error-container': '#93000A',
+                        'light-background': '#F8F9FF',
+                        'light-on-background': '#151C26',
+                        'light-surface': '#F8F9FF',
+                        'light-surface-dim': '#D4DAE8',
+                        'light-surface-bright': '#F8F9FF',
+                        'light-surface-container-lowest': '#FFFFFF',
+                        'light-surface-container-low': '#EFF4FF',
+                        'light-surface-container': '#E7EEFD',
+                        'light-surface-container-high': '#E2E8F7',
+                        'light-surface-container-highest': '#DCE3F1',
+                        'light-on-surface': '#151C26',
+                        'light-surface-variant': '#D7E6DB',
+                        'light-on-surface-variant': '#3C4A42',
+                        'light-outline': '#6C7A71',
+                        'light-outline-variant': '#BBCABF',
+                        'light-inverse-surface': '#2A313C',
+                        'light-inverse-on-surface': '#EBF1FF',
+                        'light-inverse-primary': '#4EDEA3',
+                        'dark-primary': '#4EDEA3',
+                        'dark-on-primary': '#003824',
+                        'dark-primary-container': '#10B981',
+                        'dark-on-primary-container': '#00422B',
+                        'dark-secondary': '#9ED2B5',
+                        'dark-on-secondary': '#013824',
+                        'dark-secondary-container': '#21523C',
+                        'dark-on-secondary-container': '#91C4A8',
+                        'dark-tertiary': '#FFB3AF',
+                        'dark-on-tertiary': '#650911',
+                        'dark-tertiary-container': '#FC7C78',
+                        'dark-on-tertiary-container': '#711419',
+                        'dark-error': '#FFB4AB',
+                        'dark-on-error': '#690005',
+                        'dark-error-container': '#93000A',
+                        'dark-on-error-container': '#FFDAD6',
+                        'dark-background': '#0D141E',
+                        'dark-on-background': '#DCE3F1',
+                        'dark-surface': '#0D141E',
+                        'dark-surface-dim': '#0D141E',
+                        'dark-surface-bright': '#333A45',
+                        'dark-surface-container-lowest': '#080F18',
+                        'dark-surface-container-low': '#151C26',
+                        'dark-surface-container': '#19202A',
+                        'dark-surface-container-high': '#232A35',
+                        'dark-surface-container-highest': '#2E3540',
+                        'dark-on-surface': '#DCE3F1',
+                        'dark-surface-variant': '#3C4A42',
+                        'dark-on-surface-variant': '#BBCABF',
+                        'dark-outline': '#86948A',
+                        'dark-outline-variant': '#3C4A42',
+                        'dark-inverse-surface': '#DCE3F1',
+                        'dark-inverse-on-surface': '#2A313C',
+                        'dark-inverse-primary': '#006C49',
+                    },
+                    borderRadius: {
+                        'sm': '4px',
+                        'DEFAULT': '8px',
+                        'md': '12px',
+                        'lg': '16px',
+                        'xl': '24px',
+                        'full': '9999px',
+                    },
+                    spacing: {
+                        'gutter-xs': '4px',
+                        'gutter-sm': '8px',
+                        'gutter-md': '16px',
+                        'gutter-lg': '24px',
+                        'gutter-xl': '32px',
+                        'section': '40px',
+                        'page-margin': '24px',
                     },
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                    }
+                        'sans': ['Inter', 'sans-serif'],
+                        'display': ['Inter', 'sans-serif'],
+                        'headline': ['Inter', 'sans-serif'],
+                        'title': ['Inter', 'sans-serif'],
+                        'body': ['Inter', 'sans-serif'],
+                        'label': ['Inter', 'sans-serif'],
+                        'mono': ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+                    },
+                    fontSize: {
+                        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+                        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+                        'headline-md': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '600' }],
+                        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+                        'title-sm': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+                        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+                        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+                        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+                        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+                        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+                        'mono-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+                    },
+                    transitionDuration: {
+                        'state-change': '100ms',
+                        'surface-enter': '200ms',
+                        'surface-exit': '150ms',
+                    },
+                    transitionTimingFunction: {
+                        'state-change': 'ease-out',
+                        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+                        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+                    },
                 }
             }
         }
@@ -110,10 +227,10 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
         *,
         *::before,
         *::after {
-            transition: background-color 0.3s ease,
-                color 0.3s ease,
-                border-color 0.3s ease,
-                box-shadow 0.3s ease;
+            transition: background-color 0.25s ease,
+                color 0.25s ease,
+                border-color 0.25s ease,
+                box-shadow 0.25s ease;
         }
 
         /* Suppress ALL transitions on initial page load to prevent FOUC */
@@ -126,42 +243,43 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
 
         /* Immediate body background via CSS var — does NOT wait for Tailwind CDN */
         body {
-            background-color: var(--bg-primary, #101622);
+            background-color: var(--bg-primary, #0D141E);
             font-family: 'Inter', sans-serif;
         }
 
         /* Light Mode Variables */
         html:not(.dark) {
-            --bg-primary: #fdfbf7;
-            --bg-secondary: #f5f2eb;
-            --bg-tertiary: #ebe8e1;
-            --text-primary: #1c1917;
-            --text-secondary: #44403c;
-            --text-tertiary: #78716c;
-            --border-color: #e6e2da;
-            --hover-bg: #ebe8e1;
-            --scrollbar-track: #f5f2eb;
-            --scrollbar-thumb: #d6d3cd;
-            --scrollbar-hover: #10b981;
+            --bg-primary: #F8F9FF;
+            --bg-secondary: #EFF4FF;
+            --bg-tertiary: #E2E8F7;
+            --text-primary: #151C26;
+            --text-secondary: #3C4A42;
+            --text-tertiary: #6C7A71;
+            --border-color: #BBCABF;
+            --hover-bg: #E2E8F7;
+            --scrollbar-track: #EFF4FF;
+            --scrollbar-thumb: #BBCABF;
+            --scrollbar-hover: #006C49;
         }
 
         /* Dark Mode Variables */
         html.dark {
-            --bg-primary: #101622;
-            --bg-secondary: #1a2130;
-            --bg-tertiary: #232b3d;
-            --text-primary: #ffffff;
-            --text-secondary: #e2e8f0;
-            --text-tertiary: #94a3b8;
-            --border-color: #232b3d;
-            --hover-bg: #1a2130;
-            --scrollbar-track: #101622;
-            --scrollbar-thumb: #232b3d;
-            --scrollbar-hover: #10b981;
+            --bg-primary: #0D141E;
+            --bg-secondary: #151C26;
+            --bg-tertiary: #232A35;
+            --text-primary: #DCE3F1;
+            --text-secondary: #BBCABF;
+            --text-tertiary: #86948A;
+            --border-color: #3C4A42;
+            --hover-bg: #232A35;
+            --scrollbar-track: #0D141E;
+            --scrollbar-thumb: #2E3540;
+            --scrollbar-hover: #4EDEA3;
         }
 
         .custom-scrollbar::-webkit-scrollbar {
             width: 6px;
+            height: 6px;
         }
 
         .custom-scrollbar::-webkit-scrollbar-track {
@@ -177,10 +295,9 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             background: var(--scrollbar-hover);
         }
 
-        * {
-            transition-property: background-color, border-color, color;
-            transition-duration: 0.3s;
-            transition-timing-function: ease;
+        .material-symbols-outlined {
+            line-height: 1 !important;
+            vertical-align: middle;
         }
 
         /* ── Mobile Sidebar ── */
@@ -198,12 +315,12 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
         }
 
         /* Mobile sidebar slide-in */
-        @media (max-width: 767px) {
+        @media (max-width: 1023px) {
 
             /* The aside starts off-screen */
             aside#main-sidebar {
                 position: fixed !important;
-                top: 0;
+                top: 56px;
                 left: 0;
                 bottom: 0;
                 z-index: 40;
@@ -211,8 +328,7 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
                 width: 72vw;
                 max-width: 280px;
-                /* push below mobile top bar */
-                top: 56px;
+                height: calc(100vh - 56px) !important;
             }
 
             aside#main-sidebar.sidebar-open {
@@ -237,17 +353,17 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             align-items: center;
             justify-content: space-between;
             padding: 0 16px;
-            background: #101622;
-            border-bottom: 1px solid #232b3d;
-            box-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+            background: #151C26;
+            border-bottom: 1px solid #3C4A42;
+            box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
         }
 
         html:not(.dark) #mobile-topbar {
-            background: #ffffff;
-            border-bottom-color: #e2e8f0;
+            background: #EFF4FF;
+            border-bottom-color: #BBCABF;
         }
 
-        @media (max-width: 767px) {
+        @media (max-width: 1023px) {
             #mobile-topbar {
                 display: flex;
             }
@@ -260,10 +376,8 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             select,
             textarea {
                 font-size: 16px !important;
-                /* prevents iOS zoom */
             }
 
-            /* Make modals scrollable on mobile */
             .fixed.inset-0.z-50>.flex {
                 align-items: flex-start !important;
                 padding-top: 16px;
@@ -299,21 +413,19 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             }
         }
 
-        // Global Modal & Dirty Form Handling
+        // Global Modal & Inline Panel Dirty Form Handling
         let isFormDirty = false;
 
         document.addEventListener('input', (e) => {
             const form = e.target.closest('form');
-            // Only track "dirty" state for forms inside modals
-            if (form && form.closest('.fixed.inset-0.z-50')) {
+            if (form && (form.closest('.fixed.inset-0.z-50') || form.closest('.hsnm-inline-panel'))) {
                 isFormDirty = true;
             }
         });
 
-        // Track changes in selects and checkboxes too
         document.addEventListener('change', (e) => {
             const form = e.target.closest('form');
-            if (form && form.closest('.fixed.inset-0.z-50')) {
+            if (form && (form.closest('.fixed.inset-0.z-50') || form.closest('.hsnm-inline-panel'))) {
                 isFormDirty = true;
             }
         });
@@ -321,73 +433,122 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
         function resetDirtyState() {
             isFormDirty = false;
         }
+        window.resetDirtyState = resetDirtyState;
 
         /**
-         * System-wide Safe Modal Toggle
-         * id: DOM element ID of the modal
-         * force: if true, skips the "dirty" confirmation check
+         * Inline Collapsible AJAX Panel Toggle
+         * Closes sibling panels in the same group when opening, tracks aria-expanded.
+         */
+        window.toggleInlinePanel = function (id, force = false, options = {}) {
+            const panel = document.getElementById(id);
+            if (!panel) return false;
+
+            const isHidden = panel.classList.contains('hidden');
+            const shouldOpen = typeof options.open === 'boolean' ? options.open : isHidden;
+
+            if (shouldOpen && isHidden) {
+                if (!options.keepOthers) {
+                    const group = panel.getAttribute('data-panel-group');
+                    const selector = group
+                        ? '.hsnm-inline-panel[data-panel-group="' + group + '"]:not(.hidden)'
+                        : '.hsnm-inline-panel:not(.hidden)';
+                    document.querySelectorAll(selector).forEach(function (other) {
+                        if (other.id !== id) {
+                            other.classList.add('hidden');
+                            document.querySelectorAll('[aria-controls="' + other.id + '"]').forEach(function (btn) {
+                                btn.setAttribute('aria-expanded', 'false');
+                            });
+                        }
+                    });
+                }
+                resetDirtyState();
+                panel.classList.remove('hidden');
+                document.querySelectorAll('[aria-controls="' + id + '"]').forEach(function (btn) {
+                    btn.setAttribute('aria-expanded', 'true');
+                });
+                if (!options.noScroll) {
+                    requestAnimationFrame(function () {
+                        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                }
+                return true;
+            } else if (!shouldOpen && !isHidden) {
+                if (force || !isFormDirty || confirm("You have unsaved changes. Are you sure you want to discard them?")) {
+                    panel.classList.add('hidden');
+                    document.querySelectorAll('[aria-controls="' + id + '"]').forEach(function (btn) {
+                        btn.setAttribute('aria-expanded', 'false');
+                    });
+                    resetDirtyState();
+                    return true;
+                }
+                return false;
+            }
+            return true;
+        };
+
+        /**
+         * System-wide Safe Modal / Inline Panel Toggle
+         * Automatically handles both .hsnm-inline-panel and legacy .fixed.inset-0 modals
          */
         window.toggleModal = function (id, force = false) {
-            const modal = document.getElementById(id);
-            if (!modal) return;
+            const el = document.getElementById(id);
+            if (!el) return;
 
-            const isHidden = modal.classList.contains('hidden');
+            if (el.classList.contains('hsnm-inline-panel')) {
+                return window.toggleInlinePanel(id, force);
+            }
 
+            const isHidden = el.classList.contains('hidden');
             if (isHidden) {
-                // Opening modal: Reset dirty flag so we only track NEW changes
                 resetDirtyState();
-                modal.classList.remove('hidden');
+                el.classList.remove('hidden');
             } else {
-                // Closing modal: Check if any form fields within the modal were modified
                 if (force || !isFormDirty || confirm("You have unsaved changes. Are you sure you want to discard them?")) {
-                    modal.classList.add('hidden');
+                    el.classList.add('hidden');
                     resetDirtyState();
                 }
             }
         };
 
-        // Enhanced Escape key handler using the safe toggle logic
+        // Escape key handler for both modals and open inline panels
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape') {
                 const activeModals = document.querySelectorAll('.fixed.inset-0.z-50:not(.hidden)');
                 if (activeModals.length > 0) {
-                    // Try to close the most recently opened (last in DOM or designated active)
                     const targetModal = activeModals[activeModals.length - 1];
                     window.toggleModal(targetModal.id);
+                    return;
+                }
+                const activePanels = document.querySelectorAll('.hsnm-inline-panel:not(.hidden)');
+                if (activePanels.length > 0) {
+                    const targetPanel = activePanels[activePanels.length - 1];
+                    window.toggleInlinePanel(targetPanel.id);
                 }
             }
         });
 
         // Auto-Fit Tables on Orientation/Resize
-        // Automatically adjusts table font size and padding to fit the viewport width
         (function () {
             function fitTables() {
-                // Target tables inside overflow containers or main data tables
                 const tables = document.querySelectorAll('.overflow-x-auto table, table.w-full');
 
                 tables.forEach(table => {
                     const container = table.closest('.overflow-x-auto') || table.parentElement;
                     if (!container) return;
 
-                    // Reset styles to measure natural width
                     table.querySelectorAll('th, td').forEach(c => {
                         c.style.fontSize = '';
                         c.style.padding = '';
                     });
 
-                    // Check if table overflows
                     if (table.scrollWidth > container.clientWidth) {
                         const ratio = container.clientWidth / table.scrollWidth;
-
-                        // Calculate new size (Default approx 11px, min 8px)
                         let newSize = Math.max(9, Math.floor(11 * ratio));
 
-                        // Apply compact styles if needed
                         if (ratio < 1) {
                             table.querySelectorAll('th, td').forEach(cell => {
                                 cell.style.fontSize = newSize + 'px';
                                 cell.style.lineHeight = '1.2';
-                                // Reduce padding proportionally
                                 cell.style.padding = ratio < 0.8 ? '2px 2px' : '3px 4px';
                             });
                         }
@@ -395,6 +556,7 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 });
             }
 
+            window.fitHsnmTables = fitTables;
             window.addEventListener('resize', () => requestAnimationFrame(fitTables));
             window.addEventListener('orientationchange', () => setTimeout(fitTables, 100));
             document.addEventListener('DOMContentLoaded', fitTables);
@@ -413,7 +575,7 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             if (overlay) overlay.classList.add('open');
             if (icon) icon.textContent = 'close';
             _sidebarOpen = true;
-            document.body.style.overflow = 'hidden'; // prevent background scroll
+            document.body.style.overflow = 'hidden';
         }
 
         function closeSidebar() {
@@ -432,53 +594,48 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             _sidebarOpen ? closeSidebar() : openSidebar();
         }
 
-        // Close sidebar when a nav link inside it is tapped on mobile
         document.addEventListener('DOMContentLoaded', function () {
             const sidebar = document.getElementById('main-sidebar');
             if (!sidebar) return;
             sidebar.querySelectorAll('nav a').forEach(function (link) {
                 link.addEventListener('click', function () {
-                    if (window.innerWidth < 768) closeSidebar();
+                    if (window.innerWidth < 1024) closeSidebar();
                 });
             });
 
-            // Swipe-left to close sidebar on mobile
             let touchStartX = 0;
             sidebar.addEventListener('touchstart', function (e) {
                 touchStartX = e.touches[0].clientX;
             }, { passive: true });
             sidebar.addEventListener('touchend', function (e) {
                 const dx = e.changedTouches[0].clientX - touchStartX;
-                if (dx < -60) closeSidebar(); // swipe left > 60px
+                if (dx < -60) closeSidebar();
             }, { passive: true });
         });
     </script>
 </head>
 
-<body class="bg-background-dark text-slate-400 custom-scrollbar">
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased custom-scrollbar">
 
     <!-- Mobile Top Bar -->
     <div id="mobile-topbar">
-        <!-- Hamburger -->
         <button onclick="toggleSidebar()" id="hamburger-btn"
-            class="size-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            class="size-10 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
             aria-label="Open navigation">
             <span class="material-symbols-outlined text-[24px]" id="hamburger-icon">menu</span>
         </button>
-        <!-- App name -->
         <div class="flex items-center gap-2">
-            <div class="bg-primary/10 size-8 rounded-lg flex items-center justify-center text-primary">
+            <div class="w-8 h-8 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-primary dark:text-dark-primary">
                 <span class="material-symbols-outlined text-[18px]">hub</span>
             </div>
-            <span class="text-white text-sm font-bold"><?= defined('APP_NAME') ? APP_NAME : 'HSNM' ?></span>
+            <span class="text-light-on-surface dark:text-dark-on-surface text-title-sm font-headline"><?= defined('APP_NAME') ? APP_NAME : 'HSNM' ?></span>
         </div>
-        <!-- Right actions -->
         <div class="flex items-center gap-1">
             <button onclick="toggleTheme()"
-                class="size-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                class="size-10 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
                 aria-label="Toggle theme">
-                <span class="material-symbols-outlined text-[20px] dark:block hidden">light_mode</span>
-                <span class="material-symbols-outlined text-[20px] dark:hidden block">dark_mode</span>
+                <span class="material-symbols-outlined text-[20px] dark:block hidden text-light-primary dark:text-dark-primary">light_mode</span>
+                <span class="material-symbols-outlined text-[20px] dark:hidden block text-light-primary dark:text-dark-primary">dark_mode</span>
             </button>
         </div>
     </div>

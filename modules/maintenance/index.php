@@ -85,6 +85,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
     } catch (Exception $e) { $error_msg = 'Error: ' . $e->getMessage(); }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $t_m = (int)($pdo->query("SELECT COUNT(*) FROM maintenance")->fetchColumn() ?: 0);
+    $c_m = (int)($pdo->query("SELECT COUNT(*) FROM maintenance WHERE status='Completed'")->fetchColumn() ?: 0);
+    $n_m = (int)($pdo->query("SELECT COUNT(*) FROM maintenance WHERE status='Needs Action'")->fetchColumn() ?: 0);
+    $f_m = (int)($pdo->query("SELECT COUNT(*) FROM maintenance WHERE status='Critical Failure'")->fetchColumn() ?: 0);
+    $a_m = (int)($pdo->query("SELECT ROUND(AVG(performance_score)) FROM maintenance")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'         => $t_m,
+            'completed'     => $c_m,
+            'needs_action'  => $n_m,
+            'critical_fail' => $f_m,
+            'avg_score'     => $a_m . '%',
+        ],
+    ]);
+    exit;
+}
+
 // ── Filters / Pagination ──────────────────────────────────────────────────────
 $is_ajax  = isset($_GET['ajax']);
 $search   = $_GET['search']  ?? '';
@@ -155,96 +178,334 @@ if (!$is_ajax) {
 ?>
 
 <?php if (!$is_ajax): ?>
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
 
     <!-- Page Header -->
-    <div class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 no-print">
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
         <div>
-            <div class="flex items-center gap-2 mb-1">
-                <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Preventive Maintenance</span>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-amber-500 uppercase">Preventive Maintenance</span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Maintenance History &amp; Checklist</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Manage and track system unit health, hardware audits, and PMS checklists across departments.</p>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Maintenance History &amp; Checklist</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Manage and track system unit health, hardware audits, and PMS checklists across departments.</p>
         </div>
-        <div class="no-print flex items-center gap-2 flex-wrap">
-            <button onclick="toggleModal('addMaintenanceModal')" class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">add</span> Schedule PM
+        <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" onclick="toggleInlinePanel('addMaintenancePanel')" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                <span class="material-symbols-outlined text-title-md">add</span>
+                <span>Schedule PM</span>
             </button>
-            <button onclick="exportPdfTable()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-sm" title="Export selected records or table to PDF">
-                <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span> Export PDF
+            <button type="button" onclick="exportPdfTable()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Export selected records or table to PDF">
+                <span class="material-symbols-outlined text-title-md text-light-error dark:text-dark-error">picture_as_pdf</span>
+                <span>Export PDF</span>
             </button>
-            <button onclick="printSelected()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm" title="Print Preventive Maintenance Checklist for selected records">
-                <span class="material-symbols-outlined text-[16px]">print</span> Print Checklist
+            <button type="button" onclick="printSelected()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Print Preventive Maintenance Checklist for selected records">
+                <span class="material-symbols-outlined text-title-md">print</span>
+                <span>Print Checklist</span>
             </button>
         </div>
-    </div>
+    </header>
 
     <!-- Notification Alerts -->
     <?php if ($success_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">check_circle</span>
-                <?= htmlspecialchars($success_msg) ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">error</span>
-                <?= htmlspecialchars($error_msg) ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
-    <!-- Stats Cards Grid -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Logs</span>
-                <span class="material-symbols-outlined text-primary text-base">history</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_maint) ?></p>
-            <span class="text-[10px] text-slate-400">Recorded PMS events</span>
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Completed</span>
-                <span class="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($completed) ?></p>
-            <span class="text-[10px] text-slate-400">Healthy / passed</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Needs Action</span>
-                <span class="material-symbols-outlined text-amber-500 text-base">warning</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($needs_action) ?></p>
-            <span class="text-[10px] text-slate-400">Requires attention</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Critical Failure</span>
-                <span class="material-symbols-outlined text-red-500 text-base">error</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-red-500"><?= number_format($critical_fail) ?></p>
-            <span class="text-[10px] text-slate-400">Defective units</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Avg Health</span>
-                <span class="material-symbols-outlined text-blue-500 text-base">speed</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-blue-400"><?= $avg_score ?>%</p>
-            <span class="text-[10px] text-slate-400">Fleet performance score</span>
-        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
 
+    <!-- Stats Cards Grid -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Logs</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">history</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_maint) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Recorded PMS events</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Completed</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+            </div>
+            <span data-kpi="completed" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($completed) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Healthy / passed</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Needs Action</span>
+                <span class="material-symbols-outlined text-title-md text-amber-500">warning</span>
+            </div>
+            <span data-kpi="needs_action" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($needs_action) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Requires attention</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Critical Failure</span>
+                <span class="material-symbols-outlined text-title-md text-light-error dark:text-dark-error">error</span>
+            </div>
+            <span data-kpi="critical_fail" class="font-headline text-headline-md tabular-nums text-light-error dark:text-dark-error"><?= number_format($critical_fail) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Defective units</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Avg Health</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">speed</span>
+            </div>
+            <span data-kpi="avg_score" class="font-headline text-headline-md tabular-nums text-sky-500"><?= $avg_score ?>%</span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Fleet performance score</span>
+        </div>
+    </section>
+
+    <?php
+    $mfc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+    $mlbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    ?>
+
+    <!-- Inline AJAX Panel 1: Add / Schedule PM Checklist -->
+    <section id="addMaintenancePanel" data-panel-group="maint" aria-labelledby="inline-add-maint-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-amber-500">build</span>
+                <h2 id="inline-add-maint-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Preventive Maintenance Checklist</h2>
+            </div>
+            <button type="button" data-close-panel="addMaintenancePanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-lg">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="save_maintenance">
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md rounded bg-light-surface-container/50 dark:bg-dark-surface-container/50 border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md">
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Link to Asset</span>
+                    <select name="asset_id" class="<?= $mfc ?> cursor-pointer">
+                        <option value="">— None / Manual —</option>
+                        <?php foreach ($all_assets as $aa): ?>
+                            <option value="<?= $aa['id'] ?>" <?= $asset_id==$aa['id']?'selected':'' ?>><?= htmlspecialchars($aa['control_id'].' — '.$aa['brand_model']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Department</span>
+                    <input type="text" name="department" value="<?= htmlspecialchars($prefill_asset['department']??'') ?>" class="<?= $mfc ?>">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">IHOMS Control #</span>
+                    <input type="text" name="control_number" value="<?= htmlspecialchars($prefill_asset['control_id']??'') ?>" class="<?= $mfc ?> font-mono">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Employee Name</span>
+                    <input type="text" name="employee_name" value="<?= htmlspecialchars($prefill_asset['end_user']??'') ?>" class="<?= $mfc ?>">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Processor</span>
+                    <input type="text" name="processor" value="<?= htmlspecialchars($prefill_asset['processor']??'') ?>" class="<?= $mfc ?>">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Memory</span>
+                    <input type="text" name="memory" value="<?= htmlspecialchars($prefill_asset['memory']??'') ?>" class="<?= $mfc ?>">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Maintenance Date</span>
+                    <input type="date" name="maintenance_date" value="<?= date('Y-m-d') ?>" class="<?= $mfc ?>">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Status</span>
+                    <select name="status" class="<?= $mfc ?> cursor-pointer">
+                        <option value="Completed">Completed</option>
+                        <option value="Needs Action">Needs Action</option>
+                        <option value="Critical Failure">Critical Failure</option>
+                    </select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Performance Score (%)</span>
+                    <input type="number" name="performance_score" value="100" min="0" max="100" class="<?= $mfc ?> font-mono">
+                </label>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
+                <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
+                    <div class="bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-2.5 flex items-center gap-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
+                        <span class="material-symbols-outlined text-title-sm text-light-primary dark:text-dark-primary">monitor</span>
+                        <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Hardware Maintenance</span>
+                        <span class="ml-auto font-body text-body-sm text-light-outline dark:text-dark-outline">Physical Inspection</span>
+                    </div>
+                    <table class="w-full text-[11px]">
+                        <thead class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
+                            <tr>
+                                <th class="px-3 py-2 text-left font-label text-label-sm text-light-outline dark:text-dark-outline uppercase w-2/5">Component</th>
+                                <th class="px-3 py-2 text-center font-label text-label-sm text-light-outline dark:text-dark-outline uppercase w-24">Status</th>
+                                <th class="px-3 py-2 text-left font-label text-label-sm text-light-outline dark:text-dark-outline uppercase">Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                            <?php foreach ($hw_items as $key => $label): ?>
+                            <tr>
+                                <td class="px-3 py-1.5 font-medium text-light-on-surface dark:text-dark-on-surface"><?= $label ?></td>
+                                <td class="px-3 py-1.5">
+                                    <select name="<?= $key ?>" class="w-full h-7 px-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-[11px] text-light-on-surface dark:text-dark-on-surface">
+                                        <option value="Pass">Pass</option><option value="Fail">Fail</option><option value="N/A">N/A</option>
+                                    </select>
+                                </td>
+                                <td class="px-3 py-1.5">
+                                    <input type="text" name="<?= $key ?>_remarks" placeholder="..." class="w-full bg-transparent border-0 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant focus:ring-0 p-0">
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="rounded border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
+                    <div class="bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-2.5 flex items-center gap-2 border-b border-light-outline-variant dark:border-dark-outline-variant">
+                        <span class="material-symbols-outlined text-title-sm text-sky-500">terminal</span>
+                        <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Software Maintenance</span>
+                        <span class="ml-auto font-body text-body-sm text-light-outline dark:text-dark-outline">Optimization Logs</span>
+                    </div>
+                    <table class="w-full text-[11px]">
+                        <thead class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
+                            <tr>
+                                <th class="px-3 py-2 text-left font-label text-label-sm text-light-outline dark:text-dark-outline uppercase w-2/5">Routine</th>
+                                <th class="px-3 py-2 text-center font-label text-label-sm text-light-outline dark:text-dark-outline uppercase w-24">Status</th>
+                                <th class="px-3 py-2 text-left font-label text-label-sm text-light-outline dark:text-dark-outline uppercase">Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                            <?php foreach ($sw_items as $key => $label): ?>
+                            <tr>
+                                <td class="px-3 py-1.5 font-medium text-light-on-surface dark:text-dark-on-surface"><?= $label ?></td>
+                                <td class="px-3 py-1.5">
+                                    <select name="<?= $key ?>" class="w-full h-7 px-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-[11px] text-light-on-surface dark:text-dark-on-surface">
+                                        <option value="Pass">Pass</option><option value="Fail">Fail</option><option value="Pending">Pending</option><option value="N/A">N/A</option>
+                                    </select>
+                                </td>
+                                <td class="px-3 py-1.5">
+                                    <input type="text" name="<?= $key ?>_remarks" placeholder="..." class="w-full bg-transparent border-0 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant focus:ring-0 p-0">
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Observations</span>
+                    <textarea name="env_observations" rows="2" placeholder="Room temperature, dust, ventilation issues..." class="<?= $mfc ?>"></textarea>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Action Taken</span>
+                    <textarea name="action_taken" rows="2" placeholder="Specific fixes applied or parts replaced..." class="<?= $mfc ?>"></textarea>
+                </label>
+                <label class="md:col-span-2 flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Final Recommendation</span>
+                    <textarea name="recommendation" rows="2" placeholder="Future upgrades or maintenance schedule..." class="<?= $mfc ?>"></textarea>
+                </label>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md rounded bg-light-surface-container/50 dark:bg-dark-surface-container/50 border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md">
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Checked By</span>
+                    <input type="text" name="checked_by" list="staff_list_maint" class="<?= $mfc ?>">
+                    <datalist id="staff_list_maint">
+                        <?php foreach ($staff_users as $su): ?><option value="<?= htmlspecialchars($su) ?>"><?php endforeach; ?>
+                    </datalist>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Verified By</span>
+                    <input type="text" name="verified_by" list="staff_list_maint" class="<?= $mfc ?>">
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $mlbl ?>">Audit Date</span>
+                    <input type="date" name="audit_date" value="<?= date('Y-m-d') ?>" class="<?= $mfc ?>">
+                </label>
+            </div>
+
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addMaintenancePanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Submit Audit</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline Panel 2: View Maintenance Record -->
+    <section id="viewMaintenancePanel" data-panel-group="maint" aria-labelledby="inline-view-maint-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">description</span>
+                <h2 id="inline-view-maint-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Maintenance Record Details</h2>
+            </div>
+            <button type="button" data-close-panel="viewMaintenancePanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div id="viewModalContent" class="space-y-4 font-body text-body-md"></div>
+    </section>
+
+    <!-- Inline Panel 3: Print Checklist Recommendation -->
+    <section id="printChecklistPanel" data-panel-group="maint" aria-labelledby="inline-print-maint-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-indigo-400/60 p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-indigo-400">print</span>
+                <h2 id="inline-print-maint-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Print Maintenance Checklist</h2>
+                <span id="printModalCount" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-label text-label-sm text-indigo-400">1 record selected</span>
+            </div>
+            <button type="button" data-close-panel="printChecklistPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div class="flex flex-col gap-gutter-md">
+            <label class="flex flex-col gap-gutter-xs">
+                <span class="<?= $mlbl ?>">Recommendation (Optional)</span>
+                <textarea id="print_modal_recommendation" rows="2" placeholder="Type custom recommendation (e.g., Clean fans, apply thermal paste, keep OS and antivirus updated)..." class="<?= $mfc ?>"></textarea>
+            </label>
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="setPrintRecomPreset('Recommended for regular scheduled maintenance and updates.')" class="px-2.5 py-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">+ Regular Maintenance</button>
+                    <button type="button" onclick="setPrintRecomPreset('Clean internal dust, inspect fans, and re-apply thermal paste.')" class="px-2.5 py-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">+ Fan &amp; Thermal Paste</button>
+                    <button type="button" onclick="setPrintRecomPreset('Recommended RAM / Storage SSD upgrade for improved performance.')" class="px-2.5 py-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">+ Hardware Upgrade</button>
+                    <button type="button" onclick="setPrintRecomPreset('')" class="px-2.5 py-1 rounded text-light-error dark:text-dark-error font-label text-label-sm cursor-pointer">Clear</button>
+                </div>
+                <div class="flex items-center gap-gutter-sm">
+                    <button type="button" data-close-panel="printChecklistPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                    <button type="button" onclick="executePrintChecklist()" class="inline-flex items-center gap-1 px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">print</span> Proceed to Print
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Filter / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <?php if ($asset_id): ?><input type="hidden" name="asset_id" value="<?= $asset_id ?>"><?php endif; ?>
             <div class="relative flex-1 min-w-[200px]">
@@ -301,11 +562,11 @@ if (!$is_ajax) {
 <?php endif; ?>
 
     <!-- Maintenance History Table -->
-    <div id="maintenance-table-container" class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm mb-8 transition-opacity duration-200">
+    <div id="maintenance-table-container" data-hsnm-refresh="table" class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden transition-opacity duration-200">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="border-b border-slate-200 dark:border-[#232b3d] bg-white dark:bg-[#1a2130]">
+                    <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
                         <th class="no-print px-3 py-2 w-8 text-center"><input type="checkbox" onclick="toggleAll(this)" class="rounded h-3 w-3 text-primary"></th>
                         <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Date</th>
                         <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Asset / Control #</th>
@@ -365,16 +626,23 @@ if (!$is_ajax) {
                                 </div>
                             </td>
                             <td class="px-3 py-2 text-slate-500 whitespace-nowrap"><?= htmlspecialchars($r['checked_by'] ?? '-') ?></td>
-                            <td class="no-print px-3 py-2 text-right flex items-center justify-end gap-1">
-                                <button onclick="printSingle(<?= $r['id'] ?>)" class="p-1 rounded-lg text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 transition-colors" title="Print PM Checklist">
-                                    <span class="material-symbols-outlined text-[15px]">print</span>
-                                </button>
-                                <button onclick='openViewModal(<?= htmlspecialchars(json_encode($r), ENT_QUOTES) ?>)' class="p-1 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors" title="View">
-                                    <span class="material-symbols-outlined text-[15px]">visibility</span>
-                                </button>
-                                <button onclick='confirmDelete(<?= $r['id'] ?>)' class="p-1 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-colors" title="Delete">
-                                    <span class="material-symbols-outlined text-[15px]">delete</span>
-                                </button>
+                            <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                    <button type="button" onclick="printSingle(<?= $r['id'] ?>)" class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-indigo-400 cursor-pointer" title="Print PM Checklist">
+                                        <span class="material-symbols-outlined text-title-sm">print</span>
+                                    </button>
+                                    <button type="button" onclick='openViewModal(<?= htmlspecialchars(json_encode($r), ENT_QUOTES) ?>)' class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer" title="View">
+                                        <span class="material-symbols-outlined text-title-sm">visibility</span>
+                                    </button>
+                                    <form method="POST" data-ajax-form data-ajax-confirm="Delete this maintenance record?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                        <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                                        <input type="hidden" name="action" value="delete_maintenance">
+                                        <input type="hidden" name="id" value="<?= $r['id'] ?>">
+                                        <button type="submit" class="p-1 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer" title="Delete">
+                                            <span class="material-symbols-outlined text-title-sm">delete</span>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -396,281 +664,7 @@ if (!$is_ajax) {
 <?php if ($is_ajax) { exit; } ?>
 </div>
 
-<!-- ── Add / Schedule PM Modal ────────────────────────────────────────────────── -->
-<div id="addMaintenanceModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4" onclick="if(event.target===this)toggleModal('addMaintenanceModal')">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-5xl max-h-[94vh] overflow-y-auto custom-scrollbar">
-        <div class="p-5 border-b border-slate-200 dark:border-[#232b3d] flex items-center justify-between sticky top-0 bg-white dark:bg-[#1a2130] z-10">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span class="material-symbols-outlined text-amber-500">build</span> Preventive Maintenance Checklist
-            </h3>
-            <button onclick="toggleModal('addMaintenanceModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
-        </div>
-        <form method="POST" class="p-5 space-y-6">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="save_maintenance">
-
-            <!-- Identity Card -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 border border-slate-200 dark:border-[#232b3d] rounded-xl p-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Link to Asset</label>
-                    <select name="asset_id" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                        <option value="">— None / Manual —</option>
-                        <?php foreach ($all_assets as $aa): ?>
-                            <option value="<?= $aa['id'] ?>" <?= $asset_id==$aa['id']?'selected':'' ?>><?= htmlspecialchars($aa['control_id'].' — '.$aa['brand_model']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Department</label>
-                    <input type="text" name="department" value="<?= htmlspecialchars($prefill_asset['department']??'') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">IHOMS Control #</label>
-                    <input type="text" name="control_number" value="<?= htmlspecialchars($prefill_asset['control_id']??'') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Employee Name</label>
-                    <input type="text" name="employee_name" value="<?= htmlspecialchars($prefill_asset['end_user']??'') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Processor</label>
-                    <input type="text" name="processor" value="<?= htmlspecialchars($prefill_asset['processor']??'') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Memory</label>
-                    <input type="text" name="memory" value="<?= htmlspecialchars($prefill_asset['memory']??'') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Maintenance Date</label>
-                    <input type="date" name="maintenance_date" value="<?= date('Y-m-d') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status</label>
-                    <select name="status" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                        <option value="Completed">Completed</option>
-                        <option value="Needs Action">Needs Action</option>
-                        <option value="Critical Failure">Critical Failure</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Performance Score (%)</label>
-                    <input type="number" name="performance_score" value="100" min="0" max="100"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-            </div>
-
-            <!-- Dual Checklist Grid -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <!-- Hardware -->
-                <div class="border border-slate-200 dark:border-[#232b3d] rounded-xl overflow-hidden">
-                    <div class="bg-slate-800 dark:bg-slate-900 text-white px-4 py-2.5 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[18px]">monitor</span>
-                        <span class="text-sm font-bold">Hardware Maintenance</span>
-                        <span class="ml-auto text-[10px] text-slate-400">Physical Inspection</span>
-                    </div>
-                    <table class="w-full text-[11px]">
-                        <thead class="bg-slate-50 dark:bg-[#101622] border-b border-slate-200 dark:border-[#232b3d]">
-                            <tr>
-                                <th class="px-3 py-2 text-left text-slate-500 font-bold uppercase text-[10px] w-2/5">Component</th>
-                                <th class="px-3 py-2 text-center text-slate-500 font-bold uppercase text-[10px] w-24">Status</th>
-                                <th class="px-3 py-2 text-left text-slate-500 font-bold uppercase text-[10px]">Remarks</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 dark:divide-[#232b3d]/50">
-                            <?php foreach ($hw_items as $key => $label): ?>
-                            <tr class="hover:bg-slate-50 dark:hover:bg-white/5">
-                                <td class="px-3 py-1.5 font-medium text-slate-700 dark:text-slate-300"><?= $label ?></td>
-                                <td class="px-3 py-1.5">
-                                    <select name="<?= $key ?>" class="w-full h-7 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-lg text-[11px] focus:ring-primary">
-                                        <option value="Pass">Pass</option>
-                                        <option value="Fail">Fail</option>
-                                        <option value="N/A">N/A</option>
-                                    </select>
-                                </td>
-                                <td class="px-3 py-1.5">
-                                    <input type="text" name="<?= $key ?>_remarks" placeholder="..."
-                                        class="w-full bg-transparent border-none text-[11px] text-slate-600 dark:text-slate-400 focus:ring-0 p-0 placeholder-slate-300">
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Software -->
-                <div class="border border-slate-200 dark:border-[#232b3d] rounded-xl overflow-hidden">
-                    <div class="bg-slate-700 dark:bg-slate-900 text-white px-4 py-2.5 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[18px]">terminal</span>
-                        <span class="text-sm font-bold">Software Maintenance</span>
-                        <span class="ml-auto text-[10px] text-slate-400">Optimization Logs</span>
-                    </div>
-                    <table class="w-full text-[11px]">
-                        <thead class="bg-slate-50 dark:bg-[#101622] border-b border-slate-200 dark:border-[#232b3d]">
-                            <tr>
-                                <th class="px-3 py-2 text-left text-slate-500 font-bold uppercase text-[10px] w-2/5">Routine</th>
-                                <th class="px-3 py-2 text-center text-slate-500 font-bold uppercase text-[10px] w-24">Status</th>
-                                <th class="px-3 py-2 text-left text-slate-500 font-bold uppercase text-[10px]">Remarks</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 dark:divide-[#232b3d]/50">
-                            <?php foreach ($sw_items as $key => $label): ?>
-                            <tr class="hover:bg-slate-50 dark:hover:bg-white/5">
-                                <td class="px-3 py-1.5 font-medium text-slate-700 dark:text-slate-300"><?= $label ?></td>
-                                <td class="px-3 py-1.5">
-                                    <select name="<?= $key ?>" class="w-full h-7 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-lg text-[11px] focus:ring-primary">
-                                        <option value="Pass">Pass</option>
-                                        <option value="Fail">Fail</option>
-                                        <option value="Pending">Pending</option>
-                                        <option value="N/A">N/A</option>
-                                    </select>
-                                </td>
-                                <td class="px-3 py-1.5">
-                                    <input type="text" name="<?= $key ?>_remarks" placeholder="..."
-                                        class="w-full bg-transparent border-none text-[11px] text-slate-600 dark:text-slate-400 focus:ring-0 p-0 placeholder-slate-300">
-                                </td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Observations / Action / Recommendation -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-primary">visibility</span> Observations</label>
-                    <textarea name="env_observations" rows="3" placeholder="Note room temperature, dust, ventilation issues..."
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></textarea>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-amber-500">bolt</span> Action Taken</label>
-                    <textarea name="action_taken" rows="3" placeholder="Specific fixes applied or parts replaced..."
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></textarea>
-                </div>
-                <div class="md:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1 flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-emerald-500">edit_note</span> Final Recommendation</label>
-                    <textarea name="recommendation" rows="2" placeholder="Future upgrades or critical maintenance schedules..."
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></textarea>
-                </div>
-            </div>
-
-            <!-- Verification Footer -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 border border-slate-200 dark:border-[#232b3d] rounded-xl p-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Checked By</label>
-                    <input type="text" name="checked_by" list="staff_list_maint"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                    <datalist id="staff_list_maint">
-                        <?php foreach ($staff_users as $su): ?>
-                            <option value="<?= htmlspecialchars($su) ?>">
-                        <?php endforeach; ?>
-                    </datalist>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Verified By</label>
-                    <input type="text" name="verified_by" list="staff_list_maint"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Audit Date</label>
-                    <input type="date" name="audit_date" value="<?= date('Y-m-d') ?>"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                </div>
-            </div>
-
-            <div class="flex justify-end gap-3 pt-2 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('addMaintenanceModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                <button type="submit" class="px-6 py-2 rounded-xl text-sm font-bold bg-primary text-white hover:bg-primary/90">Submit Audit</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- View Record Modal -->
-<div id="viewModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4" onclick="if(event.target===this)toggleModal('viewModal')">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
-        <div class="p-5 border-b border-slate-200 dark:border-[#232b3d] flex items-center justify-between">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2"><span class="material-symbols-outlined text-primary">description</span> Maintenance Record</h3>
-            <button onclick="toggleModal('viewModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
-        </div>
-        <div id="viewModalContent" class="p-5 space-y-4 text-sm"></div>
-    </div>
-</div>
-
-<!-- Delete Modal -->
-<div id="deleteModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-md p-6">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white mb-2">Delete Maintenance Record</h3>
-        <p class="text-sm text-slate-500 mb-6">This action cannot be undone.</p>
-        <form method="POST" class="flex justify-end gap-3">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="delete_maintenance">
-            <input type="hidden" name="id" id="deleteId">
-            <button type="button" onclick="toggleModal('deleteModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-red-500 text-white hover:bg-red-600">Delete</button>
-        </form>
-    </div>
-</div>
-
-<!-- Print Recommendation Modal -->
-<div id="printChecklistModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-lg p-6">
-        <div class="flex items-center justify-between border-b border-slate-200 dark:border-[#232b3d] pb-3 mb-4">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span class="material-symbols-outlined text-indigo-600">print</span> Print Maintenance Checklist
-            </h3>
-            <button type="button" onclick="toggleModal('printChecklistModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white">
-                <span class="material-symbols-outlined">close</span>
-            </button>
-        </div>
-        <p class="text-xs text-slate-500 mb-4">
-            <span id="printModalCount" class="font-bold text-indigo-600 dark:text-indigo-400">1 record selected</span> &mdash; You can optionally input a custom recommendation to print on the checklist form.
-        </p>
-
-        <div class="mb-4">
-            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Recommendation (Optional)</label>
-            <textarea id="print_modal_recommendation" rows="3"
-                placeholder="Type custom recommendation (e.g., Clean fans, apply thermal paste, keep OS and antivirus updated)..."
-                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></textarea>
-            
-            <!-- Quick Chips -->
-            <div class="mt-2 flex flex-wrap gap-1.5">
-                <button type="button" onclick="setPrintRecomPreset('Recommended for regular scheduled maintenance and updates.')"
-                    class="text-[10px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
-                    + Regular Maintenance
-                </button>
-                <button type="button" onclick="setPrintRecomPreset('Clean internal dust, inspect fans, and re-apply thermal paste.')"
-                    class="text-[10px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
-                    + Fan & Thermal Paste
-                </button>
-                <button type="button" onclick="setPrintRecomPreset('Recommended RAM / Storage SSD upgrade for improved performance.')"
-                    class="text-[10px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
-                    + Hardware Upgrade
-                </button>
-                <button type="button" onclick="setPrintRecomPreset('')"
-                    class="text-[10px] px-2 py-1 rounded-lg text-slate-400 hover:text-red-500 transition-colors">
-                    Clear
-                </button>
-            </div>
-        </div>
-
-        <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-            <button type="button" onclick="toggleModal('printChecklistModal')" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-            <button type="button" onclick="executePrintChecklist()" class="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1.5 shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">print</span> Proceed to Print
-            </button>
-        </div>
-    </div>
-</div>
-
 <script>
-function toggleModal(id){const e=document.getElementById(id);e.classList.toggle('hidden');e.classList.toggle('flex');}
 function toggleAll(source){document.querySelectorAll('.item-checkbox').forEach(cb=>cb.checked=source.checked);}
 
 let selectedPrintIds = [];
@@ -683,13 +677,13 @@ function printSelected(){
     }
     selectedPrintIds = ids;
     document.getElementById('printModalCount').textContent = ids.length + (ids.length === 1 ? ' record selected' : ' records selected');
-    toggleModal('printChecklistModal');
+    if (typeof toggleInlinePanel === 'function') toggleInlinePanel('printChecklistPanel', true, { focusSelector: '#print_modal_recommendation' });
 }
 
 function printSingle(id){
     selectedPrintIds = [id];
     document.getElementById('printModalCount').textContent = '1 record selected';
-    toggleModal('printChecklistModal');
+    if (typeof toggleInlinePanel === 'function') toggleInlinePanel('printChecklistPanel', true, { focusSelector: '#print_modal_recommendation' });
 }
 
 function setPrintRecomPreset(text){
@@ -707,7 +701,7 @@ function executePrintChecklist(){
         url += '&recom=' + encodeURIComponent(recom);
     }
     window.open(url, '_blank');
-    toggleModal('printChecklistModal');
+    if (typeof toggleInlinePanel === 'function') toggleInlinePanel('printChecklistPanel', false, { open: false });
 }
 
 function exportPdfTable(){
@@ -742,23 +736,22 @@ window.addEventListener('afterprint', () => {
     document.querySelectorAll('tbody tr').forEach(tr => tr.classList.remove('print-row-selected'));
 });
 
-function confirmDelete(id){document.getElementById('deleteId').value=id;toggleModal('deleteModal');}
 function openViewModal(r){
     const c=document.getElementById('viewModalContent');
-    const row=(label,val,cls='')=>`<div class="flex justify-between border-b border-slate-100 dark:border-[#232b3d] pb-2"><span class="text-slate-400 font-bold uppercase text-[10px]">${label}</span><span class="font-medium text-slate-700 dark:text-slate-300 ${cls}">${val||'-'}</span></div>`;
+    const row=(label,val,cls='')=>`<div class="flex justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-2"><span class="font-label text-label-sm text-light-outline dark:text-dark-outline uppercase">${label}</span><span class="font-medium text-light-on-surface dark:text-dark-on-surface ${cls}">${val||'-'}</span></div>`;
     const score=parseInt(r.performance_score||100);
-    const sc=score>=80?'text-emerald-600':score>=50?'text-amber-600':'text-red-500';
+    const sc=score>=80?'text-emerald-500':score>=50?'text-amber-500':'text-red-400';
     c.innerHTML=`
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
             ${row('Date',r.maintenance_date)}${row('Status',r.status)}
             ${row('Control #',r.control_number)}${row('Employee',r.employee_name)}
             ${row('Department',r.department)}${row('Health Score',score+'%',sc)}
             ${row('Checked By',r.checked_by)}${row('Verified By',r.verified_by)}
         </div>
-        ${r.action_taken?`<div class="mt-3"><p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Action Taken</p><p class="text-sm text-slate-600 dark:text-slate-300">${r.action_taken}</p></div>`:''}
-        ${r.recommendation?`<div class="mt-3"><p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Recommendation</p><p class="text-sm text-slate-600 dark:text-slate-300">${r.recommendation}</p></div>`:''}
+        ${r.action_taken?`<div class="mt-3"><p class="font-label text-label-sm text-light-outline dark:text-dark-outline uppercase mb-1">Action Taken</p><p class="text-light-on-surface-variant dark:text-dark-on-surface-variant">${r.action_taken}</p></div>`:''}
+        ${r.recommendation?`<div class="mt-3"><p class="font-label text-label-sm text-light-outline dark:text-dark-outline uppercase mb-1">Recommendation</p><p class="text-light-on-surface-variant dark:text-dark-on-surface-variant">${r.recommendation}</p></div>`:''}
     `;
-    toggleModal('viewModal');
+    if(typeof toggleInlinePanel==='function') toggleInlinePanel('viewMaintenancePanel',true);
 }
 
 // ── Live Search ─────────────────────────────────────────────────────────────

@@ -186,6 +186,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 }
 
 // ── POST: Assign Static IP or Update DHCP Computer IP/MAC/Remarks ─────────────
+$isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || isset($_POST['ajax']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assign_ip') {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error_msg = "Security validation failed. Please refresh the page and try again.";
@@ -202,7 +203,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assig
         } elseif (!in_array(strtolower($new_ip), ['dhcp', 'obtain', 'wifi', 'n/a'], true) && !filter_var($new_ip, FILTER_VALIDATE_IP)) {
             $error_msg = "Please enter a valid IPv4 address (e.g. 192.163.10.50) or 'DHCP'.";
         } else {
-            // Check duplicate IP / MAC across active computers and pending queue (excluding self)
             $dups = checkDuplicateComputerFields($pdo, '', $new_ip, $new_mac, $comp_id);
             if (!empty($dups)) {
                 $error_msg = "Error: Duplicate found for " . implode(' and ', $dups) . ".";
@@ -218,7 +218,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assig
                         $upd = $pdo->prepare("UPDATE computers SET ip_address = ?, mac_address = ?, remarks = ?, updated_at = NOW() WHERE id = ?");
                         $upd->execute([$new_ip, $new_mac, $remarks, $comp_id]);
 
-                        // Sync static IP into IP inventory and Asset Registry
                         if (filter_var($new_ip, FILTER_VALIDATE_IP)) {
                             syncComputerIpToIpModule($pdo, $new_ip, $new_mac, $curRow['control_number'] ?? '', $curRow['department'] ?? '', '', $curRow['ip_address'] ?? null);
                         }
@@ -226,13 +225,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assig
 
                         $cnLabel = $curRow['control_number'] ?? "ID#$comp_id";
                         logAudit($pdo, 'assign_dhcp_ip', "Updated IP for {$cnLabel} from '{$curRow['ip_address']}' to '{$new_ip}' (MAC: {$new_mac})", 'computer', $comp_id);
-                        $success_msg = "Updated <strong>" . htmlspecialchars($cnLabel) . "</strong> IP address to <strong>" . htmlspecialchars($new_ip) . "</strong>.";
+                        $success_msg = "Updated {$cnLabel} IP address to {$new_ip}.";
                     }
                 } catch (Exception $e) {
                     $error_msg = "Error updating IP: " . $e->getMessage();
                 }
             }
         }
+    }
+
+    if ($isAjax) {
+        header('Content-Type: application/json');
+        $dhcpStats = [
+            'total'      => (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE $base_where")->fetchColumn(),
+            'working'    => (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE $base_where AND status = 'Working'")->fetchColumn(),
+            'with_mac'   => (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE $base_where AND mac_address IS NOT NULL AND TRIM(mac_address) != '' AND UPPER(TRIM(mac_address)) NOT IN ('N/A', '-')")->fetchColumn(),
+            'outsourced' => (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE $base_where AND control_number LIKE 'JBL-OS-%'")->fetchColumn(),
+        ];
+        echo json_encode([
+            'success' => empty($error_msg),
+            'message' => $error_msg ?: ($success_msg ?: 'Updated IP assignment.'),
+            'stats'   => $dhcpStats,
+        ]);
+        exit;
     }
 }
 
@@ -276,34 +291,35 @@ $dhcp_items = $data_stmt->fetchAll(PDO::FETCH_ASSOC);
 $page_title = "DHCP Computers (IP Addresses)";
 require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
+$inputClass = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+$monoInputClass = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md tabular-nums text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<main data-hsnm-workspace class="flex-1 min-w-0 p-gutter-lg overflow-y-auto custom-scrollbar flex flex-col gap-gutter-lg bg-light-background dark:bg-dark-background">
     <?php
     $active_ip_tab = 'dhcp';
     require __DIR__ . '/../../includes/satellite_ip_tabs.php';
     ?>
 
     <!-- Header -->
-    <header class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
-        <div>
-            <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-sky-500/10 text-sky-500 border border-sky-500/20">DHCP Pool</span>
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white">DHCP Computers</h2>
+    <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+            <div class="flex items-center gap-gutter-sm flex-wrap">
+                <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 font-label text-label-sm text-sky-400">DHCP POOL</span>
+                <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">DHCP Computers</h1>
             </div>
-            <p class="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
-                <span>Workstations configured with <span class="font-mono font-semibold text-sky-500">DHCP</span> in the Computer Inventory.</span>
-                <span class="text-slate-300 dark:text-slate-600">&bull;</span>
-                <a href="<?= BASE_URL ?>/modules/computers/" class="text-primary hover:underline font-semibold inline-flex items-center gap-1">
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-2 flex-wrap">
+                <span>Workstations configured with <span class="font-mono font-semibold text-sky-400">DHCP</span> in Computer Inventory.</span>
+                <a href="<?= BASE_URL ?>/modules/computers/" class="text-light-primary dark:text-dark-primary hover:underline font-label text-label-sm inline-flex items-center gap-1">
                     <span>View Computer Inventory</span>
-                    <span class="material-symbols-outlined text-[13px]">arrow_forward</span>
+                    <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
                 </a>
             </p>
         </div>
-        <div class="no-print flex items-center gap-2 flex-wrap">
+        <div class="no-print flex flex-wrap items-center gap-gutter-sm">
             <a href="<?= BASE_URL ?>/modules/ips/"
-               class="flex items-center gap-1.5 rounded-lg h-9 px-3 bg-slate-200 dark:bg-[#232b3d] hover:bg-slate-300 dark:hover:bg-[#2d374d] text-slate-700 dark:text-slate-200 text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+               class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                <span class="material-symbols-outlined text-title-md">arrow_back</span>
                 <span>All IPs</span>
             </a>
             <?php
@@ -315,102 +331,161 @@ require_once '../../includes/sidebar.php';
             ]);
             ?>
             <a href="?export=excel&amp;<?= htmlspecialchars($qs) ?>"
-               class="flex items-center gap-1.5 rounded-lg h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[17px]">table_chart</span>
+               class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container hover:opacity-90 font-label text-label-md">
+                <span class="material-symbols-outlined text-title-md">table_chart</span>
                 <span>Export Excel</span>
             </a>
             <a href="?export=csv&amp;<?= htmlspecialchars($qs) ?>"
-               class="flex items-center gap-1.5 rounded-lg h-9 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[17px]">download</span>
+               class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
                 <span>Export CSV</span>
             </a>
-            <button onclick="window.print()"
-               class="flex items-center gap-1.5 rounded-lg h-9 px-3 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold shadow-sm">
-                <span class="material-symbols-outlined text-[17px]">print</span>
+            <button type="button" onclick="window.print()"
+               class="inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                <span class="material-symbols-outlined text-title-md">print</span>
                 <span>Print</span>
             </button>
         </div>
     </header>
 
     <?php if ($success_msg): ?>
-        <div class="mb-5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">check_circle</span>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
                 <span><?= $success_msg ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500 hover:text-emerald-400">
-                <span class="material-symbols-outlined text-[16px]">close</span>
-            </button>
+            <button type="button" onclick="this.parentElement.remove()"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-5 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-[18px]">error</span>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
                 <span><?= htmlspecialchars($error_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-red-500 hover:text-red-400">
-                <span class="material-symbols-outlined text-[16px]">close</span>
-            </button>
+            <button type="button" onclick="this.parentElement.remove()"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
-    <!-- Stats Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-slate-500 dark:text-slate-400 text-xs font-medium">Total DHCP Computers</span>
-                <span class="material-symbols-outlined text-sky-500 text-[18px]">dynamic_form</span>
-            </div>
-            <div class="text-2xl font-bold text-slate-800 dark:text-white mt-1"><?= number_format($total_dhcp) ?></div>
-            <span class="text-[10px] text-slate-400">Dynamic IP workstations</span>
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-slate-500 dark:text-slate-400 text-xs font-medium">Working Status</span>
-                <span class="material-symbols-outlined text-emerald-500 text-[18px]">check_circle</span>
-            </div>
-            <div class="text-2xl font-bold text-emerald-500 mt-1"><?= number_format($working_dhcp) ?></div>
-            <span class="text-[10px] text-slate-400">Active units in service</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-slate-500 dark:text-slate-400 text-xs font-medium">With MAC Recorded</span>
-                <span class="material-symbols-outlined text-blue-500 text-[18px]">lan</span>
-            </div>
-            <div class="text-2xl font-bold text-blue-500 mt-1"><?= number_format($with_mac_dhcp) ?></div>
-            <span class="text-[10px] text-slate-400">Ready for DHCP reservation</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-slate-500 dark:text-slate-400 text-xs font-medium">Outsourced (JBL-OS-)</span>
-                <span class="material-symbols-outlined text-violet-500 text-[18px]">handshake</span>
-            </div>
-            <div class="text-2xl font-bold text-violet-500 mt-1"><?= number_format($outsourced_dhcp) ?></div>
-            <span class="text-[10px] text-slate-400">Donated / outsourced DHCP units</span>
-        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
 
-    <!-- Filter Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
-        <form method="GET" class="flex flex-wrap items-center gap-2">
-            <div class="relative flex-1 min-w-[220px]">
-                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
-                <input type="text" name="search" value="<?= htmlspecialchars($search_term) ?>"
-                       placeholder="Search Control #, End User, Department, MAC, System Unit..."
-                       class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-800 dark:text-slate-200 focus:outline-none focus:border-primary">
+    <!-- Stats Cards -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total DHCP Computers</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">dynamic_form</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_dhcp) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Dynamic IP workstations</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Working Status</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+            </div>
+            <span data-kpi="working" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($working_dhcp) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Active units in service</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">With MAC Recorded</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">lan</span>
+            </div>
+            <span data-kpi="with_mac" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($with_mac_dhcp) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Ready for DHCP reservation</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Outsourced (JBL-OS-)</span>
+                <span class="material-symbols-outlined text-title-md text-violet-400">handshake</span>
+            </div>
+            <span data-kpi="outsourced" class="font-headline text-headline-md tabular-nums text-violet-400"><?= number_format($outsourced_dhcp) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Donated / outsourced DHCP units</span>
+        </div>
+    </section>
+
+    <?php if ($can_edit): ?>
+    <!-- Inline AJAX Panel: Assign Static IP / Edit DHCP -->
+    <section id="assignIpPanel" data-panel-group="dhcp" data-inline-edit-panel aria-labelledby="inline-assign-ip-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-sky-500/60 p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-sky-500">lan</span>
+                <h2 id="inline-assign-ip-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Assign Static IP / Edit DHCP</h2>
+            </div>
+            <button type="button" data-close-panel="assignIpPanel" class="text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-title-md">close</span>
+            </button>
+        </div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="assign_ip">
+            <input type="hidden" name="id" id="assign_id">
+            <div data-panel-error class="hidden p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-sm"></div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm">
+                <div><span class="text-light-outline dark:text-dark-outline font-label">Control #:</span> <span id="assign_ctrl" class="font-mono font-semibold text-light-primary dark:text-dark-primary"></span></div>
+                <div><span class="text-light-outline dark:text-dark-outline font-label">Department:</span> <span id="assign_dept" class="text-light-on-surface dark:text-dark-on-surface"></span></div>
+                <div><span class="text-light-outline dark:text-dark-outline font-label">End User:</span> <span id="assign_user" class="text-light-on-surface dark:text-dark-on-surface"></span></div>
             </div>
 
-            <select name="dept" onchange="this.form.submit()"
-                    class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary max-w-[220px]">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">IP Address <span class="text-light-error dark:text-dark-error">*</span></span>
+                    <input type="text" name="ip_address" id="assign_ip_address" list="available_ips_list" required placeholder="e.g. 192.163.10.50 or DHCP" class="<?= $monoInputClass ?>">
+                    <datalist id="available_ips_list">
+                        <?php foreach ($available_static_ips as $avail): ?>
+                            <option value="<?= htmlspecialchars($avail) ?>">
+                        <?php endforeach; ?>
+                    </datalist>
+                    <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Assigning a static IP automatically syncs it to Hospital IP Inventory.</span>
+                </label>
+
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">MAC Address</span>
+                    <input type="text" name="mac_address" id="assign_mac_address" placeholder="00-1A-2B-3C-4D-5E" class="<?= $monoInputClass ?>">
+                </label>
+            </div>
+
+            <label class="flex flex-col gap-gutter-xs">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Remarks</span>
+                <textarea name="remarks" id="assign_remarks" rows="2" class="<?= $inputClass ?> resize-y"></textarea>
+            </label>
+
+            <footer class="flex items-center justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="assignIpPanel" class="px-gutter-md py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-lg cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container hover:opacity-90 font-label text-label-lg cursor-pointer">Save Changes</button>
+            </footer>
+        </form>
+    </section>
+    <?php endif; ?>
+
+    <!-- Filter Bar -->
+    <section class="no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-sm">
+        <form method="GET" data-hsnm-filter-form class="flex flex-wrap items-center gap-gutter-sm">
+            <div class="relative flex-1 min-w-60 flex items-center">
+                <span class="material-symbols-outlined absolute left-3 text-title-md text-light-outline dark:text-dark-outline pointer-events-none">search</span>
+                <input type="search" name="search" value="<?= htmlspecialchars($search_term) ?>"
+                       placeholder="Search Control #, End User, Department, MAC, System Unit..."
+                       class="w-full pl-10 pr-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
+            </div>
+
+            <select name="dept" class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface max-w-[220px] cursor-pointer">
                 <option value="All">All Departments</option>
                 <?php foreach ($dept_options as $d): ?>
                     <option value="<?= htmlspecialchars($d) ?>" <?= $filter_dept === $d ? 'selected' : '' ?>><?= htmlspecialchars($d) ?></option>
                 <?php endforeach; ?>
             </select>
 
-            <select name="status" onchange="this.form.submit()"
-                    class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select name="status" class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
                 <option value="All" <?= $filter_status === 'All' ? 'selected' : '' ?>>All Status</option>
                 <option value="Working" <?= $filter_status === 'Working' ? 'selected' : '' ?>>Working</option>
                 <option value="Maintenance" <?= $filter_status === 'Maintenance' ? 'selected' : '' ?>>Maintenance</option>
@@ -418,8 +493,7 @@ require_once '../../includes/sidebar.php';
                 <option value="Condemned" <?= $filter_status === 'Condemned' ? 'selected' : '' ?>>Condemned</option>
             </select>
 
-            <select name="sort" onchange="this.form.submit()"
-                    class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select name="sort" class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
                 <option value="newest" <?= $sort_by === 'newest' ? 'selected' : '' ?>>Newest First</option>
                 <option value="ctrl_asc" <?= $sort_by === 'ctrl_asc' ? 'selected' : '' ?>>Control # (A-Z)</option>
                 <option value="ctrl_desc" <?= $sort_by === 'ctrl_desc' ? 'selected' : '' ?>>Control # (Z-A)</option>
@@ -427,8 +501,7 @@ require_once '../../includes/sidebar.php';
                 <option value="user_asc" <?= $sort_by === 'user_asc' ? 'selected' : '' ?>>End User (A-Z)</option>
             </select>
 
-            <select name="limit" onchange="this.form.submit()"
-                    class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select name="limit" class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
                 <option value="15" <?= $limit_param == '15' ? 'selected' : '' ?>>15</option>
                 <option value="25" <?= $limit_param == '25' ? 'selected' : '' ?>>25</option>
                 <option value="50" <?= $limit_param == '50' ? 'selected' : '' ?>>50</option>
@@ -436,35 +509,35 @@ require_once '../../includes/sidebar.php';
                 <option value="all" <?= $limit_param === 'all' ? 'selected' : '' ?>>All</option>
             </select>
 
-            <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-[#232b3d] hover:bg-slate-300 dark:hover:bg-[#2e384e] text-slate-700 dark:text-slate-300 text-xs font-bold transition-all">Filter</button>
+            <button type="submit" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest cursor-pointer">Filter</button>
             <?php if ($search_term !== '' || $filter_status !== 'All' || $filter_dept !== 'All'): ?>
-                <a href="index.php" class="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 text-xs font-semibold">Clear</a>
+                <a href="index.php" class="px-3 py-2 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 text-light-error dark:text-dark-error font-label text-label-md hover:opacity-80">Clear</a>
             <?php endif; ?>
         </form>
-    </div>
+    </section>
 
     <!-- Table -->
-    <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm">
+    <section data-hsnm-refresh="table" class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden flex flex-col">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Control Number</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Department / Location</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">End User</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">IP Mode</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">MAC Address</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">System Unit</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Status</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Security</th>
-                        <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Remarks</th>
-                        <th class="no-print px-3 py-2 text-[10px] font-bold text-slate-500 uppercase text-right whitespace-nowrap">Actions</th>
+                    <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Control Number</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Department / Location</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">End User</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">IP Mode</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">MAC Address</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">System Unit</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Status</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Security</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Remarks</th>
+                        <th class="no-print py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase text-right whitespace-nowrap">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200/70 dark:divide-[#232b3d]/60">
+                <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-body text-body-sm">
                     <?php if (empty($dhcp_items)): ?>
                         <tr>
-                            <td colspan="10" class="px-6 py-12 text-center text-slate-500">No DHCP computers found matching your filters.</td>
+                            <td colspan="10" class="px-6 py-12 text-center text-light-outline dark:text-dark-outline">No DHCP computers found matching your filters.</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($dhcp_items as $item):
@@ -477,52 +550,52 @@ require_once '../../includes/sidebar.php';
                                 default       => 'bg-slate-500/10 text-slate-400 border-slate-500/20',
                             };
                         ?>
-                            <tr class="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-[11px]">
-                                <td class="px-3 py-2 font-mono font-bold text-primary whitespace-nowrap">
+                            <tr class="hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors">
+                                <td class="py-2.5 px-3 font-mono font-bold text-light-primary dark:text-dark-primary whitespace-nowrap">
                                     <?= htmlspecialchars($item['control_number'] ?: '-') ?>
                                 </td>
-                                <td class="px-3 py-2 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                <td class="py-2.5 px-3 text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
                                     <?= htmlspecialchars($item['department'] ?: '-') ?>
                                 </td>
-                                <td class="px-3 py-2 text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                <td class="py-2.5 px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                                     <?= htmlspecialchars($item['end_user'] ?: '-') ?>
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-500/15 text-sky-500 border border-sky-500/30">
+                                <td class="py-2.5 px-3 whitespace-nowrap">
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-500/15 text-sky-400 border border-sky-500/30">
                                         <?= htmlspecialchars($item['ip_address'] ?: 'DHCP') ?>
                                     </span>
                                 </td>
-                                <td class="px-3 py-2 font-mono text-[10px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                <td class="py-2.5 px-3 font-mono text-light-outline dark:text-dark-outline whitespace-nowrap">
                                     <?= htmlspecialchars($item['mac_address'] ?: '-') ?>
                                 </td>
-                                <td class="px-3 py-2 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                <td class="py-2.5 px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                                     <?= htmlspecialchars($item['system_unit'] ?: '-') ?>
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap">
+                                <td class="py-2.5 px-3 whitespace-nowrap">
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border <?= $stBadge ?>">
                                         <?= htmlspecialchars($st) ?>
                                     </span>
                                 </td>
-                                <td class="px-3 py-2 whitespace-nowrap text-[10px]">
-                                    <span class="<?= ($item['endpoint_secure'] ?? '') === 'Y' ? 'text-emerald-500 font-bold' : 'text-slate-400' ?>" title="Endpoint Secure">ES: <?= ($item['endpoint_secure'] ?? '') === 'Y' ? 'Y' : 'N' ?></span>
-                                    <span class="text-slate-300 dark:text-slate-600 mx-1">/</span>
-                                    <span class="<?= ($item['firewall'] ?? '') === 'Y' ? 'text-blue-500 font-bold' : 'text-slate-400' ?>" title="Firewall">FW: <?= ($item['firewall'] ?? '') === 'Y' ? 'Y' : 'N' ?></span>
+                                <td class="py-2.5 px-3 whitespace-nowrap text-[11px]">
+                                    <span class="<?= ($item['endpoint_secure'] ?? '') === 'Y' ? 'text-light-primary dark:text-dark-primary font-bold' : 'text-light-outline dark:text-dark-outline' ?>">ES: <?= ($item['endpoint_secure'] ?? '') === 'Y' ? 'Y' : 'N' ?></span>
+                                    <span class="text-light-outline-variant dark:text-dark-outline-variant mx-1">/</span>
+                                    <span class="<?= ($item['firewall'] ?? '') === 'Y' ? 'text-sky-400 font-bold' : 'text-light-outline dark:text-dark-outline' ?>">FW: <?= ($item['firewall'] ?? '') === 'Y' ? 'Y' : 'N' ?></span>
                                 </td>
-                                <td class="px-3 py-2 text-slate-500 dark:text-slate-400 max-w-[200px] truncate" title="<?= htmlspecialchars($item['remarks'] ?? '') ?>">
+                                <td class="py-2.5 px-3 text-light-outline dark:text-dark-outline max-w-[200px] truncate" title="<?= htmlspecialchars($item['remarks'] ?? '') ?>">
                                     <?= htmlspecialchars($item['remarks'] ?: '-') ?>
                                 </td>
-                                <td class="no-print px-3 py-2 text-right whitespace-nowrap">
+                                <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
                                     <div class="inline-flex items-center gap-1">
                                         <?php if ($can_edit): ?>
                                             <button type="button"
                                                 onclick='openAssignIpModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>)'
-                                                class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-500 font-bold text-[10px] transition-colors"
+                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-400 font-label text-label-sm transition-colors cursor-pointer"
                                                 title="Assign Static IP / Edit MAC">
                                                 <span class="material-symbols-outlined text-[14px]">edit</span> Assign IP
                                             </button>
                                         <?php endif; ?>
                                         <a href="<?= BASE_URL ?>/modules/computers/?search=<?= urlencode($item['control_number'] ?? '') ?>"
-                                           class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg"
+                                           class="p-1 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary text-light-outline dark:text-dark-outline rounded"
                                            title="Open in Computer Inventory">
                                             <span class="material-symbols-outlined text-[16px]">open_in_new</span>
                                         </a>
@@ -536,108 +609,42 @@ require_once '../../includes/sidebar.php';
         </div>
 
         <!-- Pagination -->
-        <?php if ($total_pages > 1): ?>
+        <?php if ($total_items > 0): ?>
             <?php
             $pgQs = 'search=' . urlencode($search_term) . '&status=' . urlencode($filter_status) . '&dept=' . urlencode($filter_dept) . '&sort=' . urlencode($sort_by) . '&limit=' . urlencode($limit_param);
             ?>
-            <div class="px-6 py-4 border-t border-slate-200 dark:border-[#232b3d] flex items-center justify-between bg-white dark:bg-[#1a2130] flex-wrap gap-2">
-                <div class="text-xs text-slate-500">
-                    Showing <span class="font-bold text-slate-900 dark:text-white"><?= $offset + 1 ?></span>
-                    to <span class="font-bold text-slate-900 dark:text-white"><?= min($offset + $limit, $total_items) ?></span>
-                    of <span class="font-bold text-slate-900 dark:text-white"><?= $total_items ?></span> DHCP computers
-                </div>
-                <div class="flex items-center gap-1">
-                    <a href="?page=1&amp;<?= $pgQs ?>" class="p-2 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>">
-                        <span class="material-symbols-outlined text-[18px]">first_page</span>
-                    </a>
-                    <a href="?page=<?= max(1, $page - 1) ?>&amp;<?= $pgQs ?>" class="p-2 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>">
-                        <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                    </a>
-                    <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
-                        <a href="?page=<?= $i ?>&amp;<?= $pgQs ?>"
-                           class="w-8 h-8 flex items-center justify-center rounded-lg text-xs font-bold transition-colors <?= $i === $page ? 'bg-sky-500 text-white' : 'text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white' ?>">
-                            <?= $i ?>
+            <footer data-hsnm-pagination class="no-print px-gutter-md py-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between flex-wrap gap-2">
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline tabular-nums">
+                    Showing <?= $offset + 1 ?> to <?= min($offset + $limit, $total_items) ?> of <?= number_format($total_items) ?> DHCP computers
+                </span>
+                <?php if ($total_pages > 1): ?>
+                    <div class="flex items-center gap-gutter-xs">
+                        <a href="?page=1&amp;<?= $pgQs ?>" class="px-2 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>">
+                            <span class="material-symbols-outlined text-title-sm">first_page</span>
                         </a>
-                    <?php endfor; ?>
-                    <a href="?page=<?= min($total_pages, $page + 1) ?>&amp;<?= $pgQs ?>" class="p-2 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>">
-                        <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                    </a>
-                    <a href="?page=<?= $total_pages ?>&amp;<?= $pgQs ?>" class="p-2 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>">
-                        <span class="material-symbols-outlined text-[18px]">last_page</span>
-                    </a>
-                </div>
-            </div>
+                        <a href="?page=<?= max(1, $page - 1) ?>&amp;<?= $pgQs ?>" class="px-2 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>">
+                            <span class="material-symbols-outlined text-title-sm">chevron_left</span>
+                        </a>
+                        <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
+                            <a href="?page=<?= $i ?>&amp;<?= $pgQs ?>"
+                               class="px-2.5 py-1 rounded font-label text-label-sm tabular-nums transition-colors <?= $i === $page ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
+                                <?= $i ?>
+                            </a>
+                        <?php endfor; ?>
+                        <a href="?page=<?= min($total_pages, $page + 1) ?>&amp;<?= $pgQs ?>" class="px-2 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>">
+                            <span class="material-symbols-outlined text-title-sm">chevron_right</span>
+                        </a>
+                        <a href="?page=<?= $total_pages ?>&amp;<?= $pgQs ?>" class="px-2 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>">
+                            <span class="material-symbols-outlined text-title-sm">last_page</span>
+                        </a>
+                    </div>
+                <?php endif; ?>
+            </footer>
         <?php endif; ?>
-    </div>
-</div>
-
-<?php if ($can_edit): ?>
-<!-- Assign Static IP Modal -->
-<div id="assignIpModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleAssignModal(false)"></div>
-        <div class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-200 dark:border-[#232b3d]">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sky-500">lan</span> Assign Static IP / Edit DHCP
-                </h3>
-                <button type="button" onclick="toggleAssignModal(false)" class="text-slate-400 hover:text-white">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-            <form method="POST" class="space-y-4">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="assign_ip">
-                <input type="hidden" name="id" id="assign_id">
-
-                <div class="p-3 rounded-xl bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-xs space-y-1">
-                    <div><span class="text-slate-400 font-semibold">Control #:</span> <span id="assign_ctrl" class="font-mono font-bold text-primary"></span></div>
-                    <div><span class="text-slate-400 font-semibold">Department:</span> <span id="assign_dept" class="text-slate-700 dark:text-slate-200"></span></div>
-                    <div><span class="text-slate-400 font-semibold">End User:</span> <span id="assign_user" class="text-slate-700 dark:text-slate-200"></span></div>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">IP Address <span class="text-red-500">*</span></label>
-                    <input type="text" name="ip_address" id="assign_ip_address" list="available_ips_list" required
-                           placeholder="e.g. 192.163.10.50 or DHCP"
-                           class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-sky-500">
-                    <datalist id="available_ips_list">
-                        <?php foreach ($available_static_ips as $avail): ?>
-                            <option value="<?= htmlspecialchars($avail) ?>">
-                        <?php endforeach; ?>
-                    </datalist>
-                    <p class="text-[10px] text-slate-400 mt-1">Assigning a static IP automatically syncs it to the Hospital IP Inventory and removes it from the DHCP list.</p>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">MAC Address</label>
-                    <input type="text" name="mac_address" id="assign_mac_address" placeholder="00-1A-2B-3C-4D-5E"
-                           class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-sky-500">
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Remarks</label>
-                    <textarea name="remarks" id="assign_remarks" rows="2"
-                              class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-sky-500 resize-none"></textarea>
-                </div>
-
-                <div class="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-                    <button type="button" onclick="toggleAssignModal(false)" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                    <button type="submit" class="px-5 py-2 bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs rounded-xl transition-colors">Save Changes</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-<?php endif; ?>
+    </section>
+</main>
 
 <script>
-function toggleAssignModal(show) {
-    const el = document.getElementById('assignIpModal');
-    if (!el) return;
-    el.classList.toggle('hidden', !show);
-}
-
 function openAssignIpModal(item) {
     document.getElementById('assign_id').value          = item.id || '';
     document.getElementById('assign_ctrl').textContent  = item.control_number || '-';
@@ -646,7 +653,7 @@ function openAssignIpModal(item) {
     document.getElementById('assign_ip_address').value  = item.ip_address || 'DHCP';
     document.getElementById('assign_mac_address').value = item.mac_address || '';
     document.getElementById('assign_remarks').value     = item.remarks || '';
-    toggleAssignModal(true);
+    toggleInlinePanel('assignIpPanel', true, { open: true });
 }
 </script>
 

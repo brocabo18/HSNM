@@ -1,5 +1,6 @@
 </main>
 </div> <!-- End flex h-screen -->
+<script src="<?= BASE_URL ?>/includes/hsnm-inline.js?v=<?= filemtime(__DIR__ . '/hsnm-inline.js') ?>"></script>
 <script src="<?= BASE_URL ?>/includes/bulk_edit.js?v=<?= filemtime(__DIR__ . '/bulk_edit.js') ?>"></script>
 
 <script>

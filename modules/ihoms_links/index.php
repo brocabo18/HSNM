@@ -108,6 +108,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    try {
+        $tl = (int)($pdo->query("SELECT COUNT(*) FROM ihoms_links")->fetchColumn() ?: 0);
+        $al = (int)($pdo->query("SELECT COUNT(*) FROM ihoms_links WHERE status = 'Active'")->fetchColumn() ?: 0);
+        $il = (int)($pdo->query("SELECT COUNT(*) FROM ihoms_links WHERE status != 'Active'")->fetchColumn() ?: 0);
+        $tc = (int)($pdo->query("SELECT COUNT(DISTINCT category) FROM ihoms_links WHERE category IS NOT NULL AND category != ''")->fetchColumn() ?: 0);
+    } catch (Exception $e) {
+        $tl = $al = $il = $tc = 0;
+    }
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'      => $tl,
+            'active'     => $al,
+            'inactive'   => $il,
+            'categories' => $tc,
+        ],
+    ]);
+    exit;
+}
+
 // ── Filters ───────────────────────────────────────────────────────────────────
 $search_term = $_GET['search'] ?? '';
 $filter_category = $_GET['category'] ?? 'All';
@@ -169,97 +194,186 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
         <div>
-            <div class="flex items-center gap-2 mb-1">
-                <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-primary/10 text-primary border border-primary/20">Information Systems</span>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Information Systems</span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">IS Links</h2>
-            <p class="text-xs text-slate-400 mt-0.5">IHOMS Information System URLs &amp; Quick Access Directory</p>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">IS Links</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">IHOMS Information System URLs &amp; Quick Access Directory.</p>
         </div>
-        <div class="no-print flex items-center gap-2 flex-wrap">
-            <div class="flex h-9 bg-white dark:bg-[#161d2b] border border-slate-200 dark:border-[#232b3d] rounded-lg overflow-hidden shadow-sm">
+        <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+            <div class="flex rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
                 <a href="?view=card&search=<?= urlencode($search_term) ?>&category=<?= urlencode($filter_category) ?>&status=<?= urlencode($filter_status) ?>"
-                    class="px-3 flex items-center gap-1.5 text-xs font-bold transition-colors <?= $view_mode === 'card' ? 'bg-primary text-white' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white' ?>">
+                    class="px-3 py-2 flex items-center gap-1.5 font-label text-label-md transition-colors <?= $view_mode === 'card' ? 'bg-light-primary-container text-light-on-primary-container' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
                     <span class="material-symbols-outlined text-[16px]">grid_view</span> Cards
                 </a>
                 <a href="?view=table&search=<?= urlencode($search_term) ?>&category=<?= urlencode($filter_category) ?>&status=<?= urlencode($filter_status) ?>"
-                    class="px-3 flex items-center gap-1.5 text-xs font-bold transition-colors <?= $view_mode === 'table' ? 'bg-primary text-white' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white' ?> border-l border-slate-200 dark:border-[#232b3d]">
+                    class="px-3 py-2 flex items-center gap-1.5 font-label text-label-md transition-colors border-l border-light-outline-variant dark:border-dark-outline-variant <?= $view_mode === 'table' ? 'bg-light-primary-container text-light-on-primary-container' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
                     <span class="material-symbols-outlined text-[16px]">table_rows</span> Table
                 </a>
             </div>
-            <button onclick="toggleModal('addLinkModal')" class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">add</span> Add IS Link
+            <button type="button" onclick="toggleInlinePanel('addLinkPanel')" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                <span class="material-symbols-outlined text-title-md">add</span>
+                <span>Add IS Link</span>
             </button>
         </div>
     </header>
 
     <?php if ($success_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">check_circle</span>
-                <?= htmlspecialchars($success_msg) ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">error</span>
-                <?= htmlspecialchars($error_msg) ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
-    <!-- Stats Cards Grid -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Systems</span>
-                <span class="material-symbols-outlined text-primary text-base">link</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_links) ?></p>
-            <span class="text-[10px] text-slate-400">Registered links</span>
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active</span>
-                <span class="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($active_links) ?></p>
-            <span class="text-[10px] text-slate-400">Online &amp; accessible</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Inactive</span>
-                <span class="material-symbols-outlined text-amber-500 text-base">link_off</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($inactive_links) ?></p>
-            <span class="text-[10px] text-slate-400">Offline / decommissioned</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Categories</span>
-                <span class="material-symbols-outlined text-purple-500 text-base">folder</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($total_categories) ?></p>
-            <span class="text-[10px] text-slate-400">System modules</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Showing</span>
-                <span class="material-symbols-outlined text-blue-500 text-base">filter_list</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-blue-400"><?= number_format($showing_links) ?></p>
-            <span class="text-[10px] text-slate-400">Current view count</span>
-        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
 
+    <!-- Stats Cards Grid -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Systems</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">link</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_links) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Registered links</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Active</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+            </div>
+            <span data-kpi="active" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($active_links) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Online &amp; accessible</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Inactive</span>
+                <span class="material-symbols-outlined text-title-md text-amber-500">link_off</span>
+            </div>
+            <span data-kpi="inactive" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($inactive_links) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Offline / decommissioned</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Categories</span>
+                <span class="material-symbols-outlined text-title-md text-indigo-400">folder</span>
+            </div>
+            <span data-kpi="categories" class="font-headline text-headline-md tabular-nums text-indigo-400"><?= number_format($total_categories) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">System modules</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Showing</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">filter_list</span>
+            </div>
+            <span data-kpi="showing" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($showing_links) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Current view count</span>
+        </div>
+    </section>
+
+    <?php
+    $lfc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+    $llbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    ?>
+
+    <!-- Inline AJAX Panel 1: Add IS Link -->
+    <section id="addLinkPanel" data-panel-group="links" aria-labelledby="inline-add-link-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">add_link</span>
+                <h2 id="inline-add-link-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add IS Link</h2>
+            </div>
+            <button type="button" data-close-panel="addLinkPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="add_link">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+                <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">System Name <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="system_name" placeholder="e.g. IHOMS Patient Portal" required class="<?= $lfc ?>"></label>
+                <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">URL <span class="text-light-error dark:text-dark-error">*</span></span><input type="url" name="url" placeholder="https://..." required class="<?= $lfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $llbl ?>">Category</span>
+                    <input type="text" name="category" placeholder="e.g. Clinical, Finance, Admin" list="category-list" class="<?= $lfc ?>">
+                    <datalist id="category-list"><?php foreach ($categories as $cat): ?><option value="<?= htmlspecialchars($cat) ?>"><?php endforeach; ?></datalist>
+                </label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $llbl ?>">Status</span>
+                    <select name="status" class="<?= $lfc ?> cursor-pointer"><option value="Active">Active</option><option value="Inactive">Inactive</option></select>
+                </label>
+                <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">Remarks</span><input type="text" name="remarks" placeholder="Optional remarks" class="<?= $lfc ?>"></label>
+                <label class="sm:col-span-2 lg:col-span-4 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">Description</span><textarea name="description" rows="2" placeholder="Brief description of the system..." class="<?= $lfc ?> resize-y"></textarea></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addLinkPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save Link</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 2: Edit IS Link -->
+    <section id="editLinkPanel" data-panel-group="links" data-inline-edit-panel aria-labelledby="inline-edit-link-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                <h2 id="inline-edit-link-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit IS Link</h2>
+                <span id="editLinkBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-label text-label-sm text-light-primary dark:text-dark-primary"></span>
+            </div>
+            <button type="button" data-close-panel="editLinkPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+            <?= getCsrfInput() ?>
+            <input type="hidden" name="action" value="edit_link">
+            <input type="hidden" name="id" id="edit_id">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+                <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">System Name <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="system_name" id="edit_system_name" required class="<?= $lfc ?>"></label>
+                <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">URL <span class="text-light-error dark:text-dark-error">*</span></span><input type="url" name="url" id="edit_url" required class="<?= $lfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">Category</span><input type="text" name="category" id="edit_category" list="category-list" class="<?= $lfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $llbl ?>">Status</span>
+                    <select name="status" id="edit_status" class="<?= $lfc ?> cursor-pointer"><option value="Active">Active</option><option value="Inactive">Inactive</option></select>
+                </label>
+                <label class="sm:col-span-2 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">Remarks</span><input type="text" name="remarks" id="edit_remarks" class="<?= $lfc ?>"></label>
+                <label class="sm:col-span-2 lg:col-span-4 flex flex-col gap-gutter-xs"><span class="<?= $llbl ?>">Description</span><textarea name="description" id="edit_description" rows="2" class="<?= $lfc ?> resize-y"></textarea></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="editLinkPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save Changes</button>
+            </div>
+        </form>
+    </section>
+
     <!-- Filter / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <input type="hidden" name="view" value="<?= htmlspecialchars($view_mode) ?>">
             <div class="relative flex-1 min-w-[200px]">
@@ -320,6 +434,7 @@ require_once '../../includes/sidebar.php';
         </form>
     </div>
 
+    <div data-hsnm-refresh="table">
     <?php if ($view_mode === 'card'): ?>
         <!-- ── CARD VIEW ─────────────────────────────────────────────────────────── -->
         <?php if (empty($links)): ?>
@@ -401,12 +516,12 @@ require_once '../../includes/sidebar.php';
                                         class="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-primary/10 hover:text-primary text-slate-400 transition-colors">
                                         <span class="material-symbols-outlined text-[18px]">edit</span>
                                     </button>
-                                    <form method="POST" onsubmit="return confirm('Delete this link?');" style="display:inline;">
+                                    <form method="POST" data-ajax-form data-ajax-confirm="Delete IS link <?= htmlspecialchars($link['system_name'], ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
                                         <?= getCsrfInput() ?>
                                         <input type="hidden" name="action" value="delete_link">
                                         <input type="hidden" name="id" value="<?= $link['id'] ?>">
                                         <button type="submit"
-                                            class="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-red-500/10 hover:text-red-500 text-slate-400 transition-colors">
+                                            class="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-red-500/10 hover:text-red-500 text-slate-400 transition-colors cursor-pointer">
                                             <span class="material-symbols-outlined text-[18px]">delete</span>
                                         </button>
                                     </form>
@@ -494,11 +609,11 @@ require_once '../../includes/sidebar.php';
                                             class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg">
                                             <span class="material-symbols-outlined text-[18px]">edit</span>
                                         </button>
-                                        <form method="POST" onsubmit="return confirm('Delete this link?');" style="display:inline;">
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Delete IS link <?= htmlspecialchars($link['system_name'], ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
                                             <?= getCsrfInput() ?>
                                             <input type="hidden" name="action" value="delete_link">
                                             <input type="hidden" name="id" value="<?= $link['id'] ?>">
-                                            <button class="p-1 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg">
+                                            <button type="submit" class="p-1 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg cursor-pointer">
                                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                                             </button>
                                         </form>
@@ -511,142 +626,23 @@ require_once '../../includes/sidebar.php';
             </div>
         </div>
     <?php endif; ?>
-</div>
-
-<!-- ── Modal: Add Link ──────────────────────────────────────────────────────── -->
-<div id="addLinkModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('addLinkModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Add IS Link</h3>
-            <form method="POST">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="add_link">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">System Name <span
-                                class="text-red-500">*</span></label>
-                        <input type="text" name="system_name" placeholder="e.g. IHOMS Patient Portal" required
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                    </div>
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">URL <span
-                                class="text-red-500">*</span></label>
-                        <input type="url" name="url" placeholder="https://..." required
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full font-mono">
-                    </div>
-                    <div class="flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Category</label>
-                        <input type="text" name="category" placeholder="e.g. Clinical, Finance, Admin"
-                            list="category-list"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                        <datalist id="category-list">
-                            <?php foreach ($categories as $cat): ?>
-                                <option value="<?= htmlspecialchars($cat) ?>">
-                                <?php endforeach; ?>
-                        </datalist>
-                    </div>
-                    <div class="flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Status</label>
-                        <select name="status"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </div>
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Description</label>
-                        <textarea name="description" rows="2" placeholder="Brief description of the system..."
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full resize-none"></textarea>
-                    </div>
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Remarks</label>
-                        <input type="text" name="remarks" placeholder="Optional remarks"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                    </div>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('addLinkModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl text-xs">Save
-                        Link</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- ── Modal: Edit Link ─────────────────────────────────────────────────────── -->
-<div id="editLinkModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('editLinkModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Edit IS Link</h3>
-            <form method="POST">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="edit_link">
-                <input type="hidden" name="id" id="edit_id">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">System Name <span
-                                class="text-red-500">*</span></label>
-                        <input type="text" name="system_name" id="edit_system_name" placeholder="System Name" required
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                    </div>
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">URL <span
-                                class="text-red-500">*</span></label>
-                        <input type="url" name="url" id="edit_url" placeholder="https://..." required
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full font-mono">
-                    </div>
-                    <div class="flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Category</label>
-                        <input type="text" name="category" id="edit_category" placeholder="Category"
-                            list="category-list"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                    </div>
-                    <div class="flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Status</label>
-                        <select name="status" id="edit_status"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </div>
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Description</label>
-                        <textarea name="description" id="edit_description" rows="2"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full resize-none"></textarea>
-                    </div>
-                    <div class="col-span-2 flex flex-col">
-                        <label class="text-[10px] text-slate-500 mb-1 ml-1">Remarks</label>
-                        <input type="text" name="remarks" id="edit_remarks" placeholder="Optional remarks"
-                            class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-xs w-full">
-                    </div>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('editLinkModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white text-xs">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl text-xs">Save
-                        Changes</button>
-                </div>
-            </form>
-        </div>
     </div>
 </div>
 
 <script>
     function openEditModal(item) {
         document.getElementById('edit_id').value = item.id || '';
+        const badge = document.getElementById('editLinkBadge');
+        if (badge) badge.textContent = item.system_name || ('#' + item.id);
         document.getElementById('edit_system_name').value = item.system_name || '';
         document.getElementById('edit_url').value = item.url || '';
         document.getElementById('edit_category').value = item.category || '';
         document.getElementById('edit_description').value = item.description || '';
         document.getElementById('edit_status').value = item.status || 'Active';
         document.getElementById('edit_remarks').value = item.remarks || '';
-        toggleModal('editLinkModal');
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('editLinkPanel', true, { focusSelector: '#edit_system_name', resetDirtyFromCurrent: true });
+        }
     }
 </script>
 

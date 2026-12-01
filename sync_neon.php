@@ -488,30 +488,30 @@ require_once __DIR__ . '/includes/sidebar.php';
     table.status-table td { padding: 6px 8px; border-bottom: 1px solid #1e293b; }
 </style>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
 <div class="max-w-4xl mx-auto">
 
     <!-- Page Header -->
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col gap-3 border-b border-slate-200 dark:border-[#232b3d]">
+    <header class="pb-gutter-md flex flex-col gap-3 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
         <div class="flex items-center justify-between flex-wrap gap-3">
             <div class="flex items-center gap-3">
                 <span class="material-symbols-outlined text-3xl text-sky-500">sync</span>
                 <div>
-                    <h1 class="text-xl font-extrabold text-slate-800 dark:text-white">HSNM Database Sync</h1>
+                    <h1 class="text-xl font-extrabold text-light-on-surface dark:text-dark-on-surface">HSNM Database Sync</h1>
                     <p class="text-xs text-slate-500 dark:text-slate-400">Local PostgreSQL &harr; Neon Cloud</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
                 <a href="<?= BASE_URL ?>/modules/computers/"
-                   class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#232b3d] hover:bg-slate-200 dark:hover:bg-[#2d374d] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#323d54] transition">
+                   class="flex items-center gap-1.5 px-4 py-2 rounded text-xs font-bold bg-light-surface-container-high dark:bg-dark-surface-container-high hover:opacity-90 text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant transition">
                     <span class="material-symbols-outlined text-[15px]">arrow_back</span> Back to App
                 </a>
             </div>
         </div>
     </header>
 
-    <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl p-6 shadow-sm space-y-5">
-        <div class="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between flex-wrap gap-2">
+    <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-6 shadow-sm space-y-5">
+        <div class="px-4 py-3 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between flex-wrap gap-2">
             <div>
                 <strong>🏠 Local Database:</strong>
                 <code class="font-mono font-bold"><?= htmlspecialchars(DB_NAME) ?></code> on
@@ -521,10 +521,15 @@ require_once __DIR__ . '/includes/sidebar.php';
         </div>
 
         <div>
-            <label for="neon_url" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Remote Neon Database Connection String</label>
-            <input type="password" id="neon_url" value="" placeholder="postgresql://user:password@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require" autocomplete="off"
-                   class="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-slate-800 dark:text-slate-200 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500">
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+            <label for="neon_url" class="block text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase mb-1.5">Remote Neon Database Connection String</label>
+            <div class="relative">
+                <input type="password" id="neon_url" value="" placeholder="postgresql://user:password@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require" autocomplete="off"
+                       class="w-full px-3.5 py-2.5 pr-10 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded text-light-on-surface dark:text-dark-on-surface font-mono text-xs focus:outline-none focus:border-light-primary dark:focus:border-dark-primary">
+                <button type="button" data-toggle-password class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface" title="Toggle visibility">
+                    <span class="material-symbols-outlined text-[18px]">visibility</span>
+                </button>
+            </div>
+            <p class="text-[11px] text-light-outline dark:text-dark-outline mt-1.5">
                 💡 Find this in your <strong>Neon Console</strong> &gt; <strong>Dashboard</strong> &gt; <strong>Connection Details</strong> (choose <strong>Pooled connection</strong>).
             </p>
         </div>
@@ -539,16 +544,16 @@ require_once __DIR__ . '/includes/sidebar.php';
 
         <div class="flex flex-col sm:flex-row gap-3">
             <button id="testBtn" onclick="testConnection()"
-                    class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-200 dark:bg-[#232b3d] hover:bg-slate-300 dark:hover:bg-[#2d374d] text-slate-800 dark:text-white transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded text-sm font-bold bg-light-surface-container-high dark:bg-dark-surface-container-high hover:opacity-90 text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant transition disabled:opacity-50 disabled:cursor-not-allowed">
                 🔍 Test Connection
             </button>
             <button id="syncBtn" onclick="startSync()"
-                    class="flex-[2] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-sky-500 hover:bg-sky-600 text-white shadow transition disabled:opacity-50 disabled:cursor-not-allowed">
+                    class="flex-[2] flex items-center justify-center gap-2 px-4 py-2.5 rounded text-sm font-bold bg-sky-500 hover:bg-sky-600 text-white shadow transition disabled:opacity-50 disabled:cursor-not-allowed">
                 ⚡ Run Two-Way Sync
             </button>
         </div>
 
-        <div class="logs-container bg-[#0b0f19] text-slate-200 border border-slate-800 rounded-xl p-4 min-h-[250px] max-h-[480px] overflow-y-auto" id="logsContainer">
+        <div class="logs-container bg-[#0b0f19] text-slate-200 border border-slate-800 rounded p-4 min-h-[250px] max-h-[480px] overflow-y-auto" id="logsContainer">
             <div class="text-slate-400">Ready to sync. Paste your Neon connection string above, click <strong>Test Connection</strong> to check parity, or click <strong>Run Two-Way Sync</strong>.</div>
         </div>
     </div>

@@ -574,6 +574,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'impor
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $t_cnt = (int)($pdo->query("SELECT COUNT(*) FROM assets")->fetchColumn() ?: 0);
+    $a_cnt = (int)($pdo->query("SELECT COUNT(*) FROM assets WHERE status='Active'")->fetchColumn() ?: 0);
+    $m_cnt = (int)($pdo->query("SELECT COUNT(*) FROM assets WHERE status='Maintenance'")->fetchColumn() ?: 0);
+    $r_cnt = (int)($pdo->query("SELECT COUNT(*) FROM assets WHERE status='Retired'")->fetchColumn() ?: 0);
+    $cost_f = (float)($pdo->query("SELECT COALESCE(SUM(cost), 0) FROM assets")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'   => $t_cnt,
+            'active'  => $a_cnt,
+            'maint'   => $m_cnt,
+            'retired' => $r_cnt,
+            'cost'    => '₱' . number_format($cost_f, 2),
+        ],
+    ]);
+    exit;
+}
+
 // ── Fetch / Filters / Pagination ──────────────────────────────────────────────
 $is_ajax    = isset($_GET['ajax']);
 $search     = $_GET['search'] ?? '';
@@ -615,108 +638,204 @@ if (!$is_ajax) {
 ?>
 
 <?php if (!$is_ajax): ?>
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
     <!-- Page Header -->
-    <!-- Page Header -->
-    <div class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 no-print">
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
         <div>
-            <div class="flex items-center gap-2 mb-1">
-                <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Asset Management</span>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Asset Management</span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Asset Inventory Registry</h2>
-            <p class="text-xs text-slate-400 mt-0.5">Real-time status of computer units, hardware specs, and equipment lifecycle.</p>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Asset Inventory Registry</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Real-time status of computer units, hardware specs, and equipment lifecycle.</p>
         </div>
-        <div class="no-print flex items-center gap-2 flex-wrap">
-            <button onclick="toggleModal('addAssetModal')" class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                <span class="material-symbols-outlined text-[16px]">add</span> Add Asset
+        <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" onclick="toggleInlinePanel('addAssetPanel')" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                <span class="material-symbols-outlined text-title-md">add</span>
+                <span>Add Asset</span>
             </button>
-            <button onclick="toggleModal('importCsvModal')" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm" title="Import assets from CSV">
-                <span class="material-symbols-outlined text-[16px]">upload_file</span> Import CSV
+            <button type="button" onclick="toggleInlinePanel('importAssetPanel')" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Import assets from CSV/XLSX">
+                <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                <span>Import CSV</span>
             </button>
-            <button onclick="exportExcelSelected()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm" title="Export Excel (Selected or All)">
-                <span class="material-symbols-outlined text-[16px]">table_view</span> Export Excel
+            <button type="button" onclick="exportExcelSelected()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Export Excel">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">table_chart</span>
+                <span>Export Excel</span>
             </button>
-            <button onclick="exportCsvSelected()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm" title="Export CSV (Selected or All)">
-                <span class="material-symbols-outlined text-[16px]">download</span> Export CSV
+            <button type="button" onclick="exportCsvSelected()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Export CSV">
+                <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
+                <span>Export CSV</span>
             </button>
-            <a href="<?= BASE_URL ?>/run_computers_to_assets_sync.php" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold transition-all shadow-sm" title="Sync Computers to Asset Inventory & Maintenance">
-                <span class="material-symbols-outlined text-[16px]">sync</span> Sync Computers
+            <a href="<?= BASE_URL ?>/run_computers_to_assets_sync.php" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md" title="Sync Computers to Asset Inventory & Maintenance">
+                <span class="material-symbols-outlined text-title-md text-violet-400">sync</span>
+                <span>Sync Computers</span>
             </a>
-            <button onclick="exportPdfTable()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-sm" title="Export selected assets or table to PDF">
-                <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span> Export PDF
+            <button type="button" onclick="exportPdfTable()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Export to PDF">
+                <span class="material-symbols-outlined text-title-md text-light-error dark:text-dark-error">picture_as_pdf</span>
+                <span>Export PDF</span>
             </button>
-            <button onclick="printSelected()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm" title="Print Computer Unit Inventory Form for selected assets">
-                <span class="material-symbols-outlined text-[16px]">print</span> Print Form
+            <button type="button" onclick="printSelected()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer" title="Print Computer Unit Inventory Form for selected assets">
+                <span class="material-symbols-outlined text-title-md">print</span>
+                <span>Print Form</span>
             </button>
         </div>
-    </div>
+    </header>
 
     <!-- Notification Alerts -->
     <?php if ($success_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">check_circle</span>
-                <?= htmlspecialchars($success_msg) ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-            <div class="flex items-center gap-2">
-                <span class="material-symbols-outlined text-sm">error</span>
-                <?= htmlspecialchars($error_msg) ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
             </div>
-            <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
-    <!-- Stats Cards Grid -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Units</span>
-                <span class="material-symbols-outlined text-primary text-base">computer</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_assets) ?></p>
-            <span class="text-[10px] text-slate-400">Total cataloged assets</span>
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active</span>
-                <span class="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($active_count) ?></p>
-            <span class="text-[10px] text-slate-400">Operational in production</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Maintenance</span>
-                <span class="material-symbols-outlined text-amber-500 text-base">build</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($maint_count) ?></p>
-            <span class="text-[10px] text-slate-400">Under repair or PMS</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Retired</span>
-                <span class="material-symbols-outlined text-slate-400 text-base">archive</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-slate-700 dark:text-slate-300"><?= number_format($retired_count) ?></p>
-            <span class="text-[10px] text-slate-400">Decommissioned items</span>
-        </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-            <div class="flex items-center justify-between">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Valuation</span>
-                <span class="material-symbols-outlined text-purple-500 text-base">payments</span>
-            </div>
-            <p class="text-2xl font-bold mt-1 text-purple-400">₱<?= number_format($total_cost, 2) ?></p>
-            <span class="text-[10px] text-slate-400">Total recorded cost</span>
-        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
 
+    <!-- Stats Cards Grid -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Units</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">computer</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_assets) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Total cataloged assets</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Active</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+            </div>
+            <span data-kpi="active" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($active_count) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Operational in production</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Maintenance</span>
+                <span class="material-symbols-outlined text-title-md text-amber-500">build</span>
+            </div>
+            <span data-kpi="maint" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($maint_count) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Under repair or PMS</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Retired</span>
+                <span class="material-symbols-outlined text-title-md text-light-outline dark:text-dark-outline">archive</span>
+            </div>
+            <span data-kpi="retired" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($retired_count) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Decommissioned items</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Valuation</span>
+                <span class="material-symbols-outlined text-title-md text-indigo-400">payments</span>
+            </div>
+            <span data-kpi="cost" class="font-headline text-headline-md tabular-nums text-indigo-400">₱<?= number_format($total_cost, 2) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Total recorded cost</span>
+        </div>
+    </section>
+
+    <!-- Inline AJAX Panel 1: Add Asset -->
+    <section id="addAssetPanel" data-panel-group="assets" aria-labelledby="inline-add-asset-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">inventory_2</span>
+                <h2 id="inline-add-asset-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add New Asset</h2>
+            </div>
+            <button type="button" data-close-panel="addAssetPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="add_asset">
+            <?php include __DIR__ . '/_asset_form.php'; ?>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addAssetPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save Asset</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 2: Edit Asset -->
+    <section id="editAssetPanel" data-panel-group="assets" data-inline-edit-panel aria-labelledby="inline-edit-asset-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                <h2 id="inline-edit-asset-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit Asset</h2>
+                <span id="editAssetBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-light-primary dark:text-dark-primary"></span>
+            </div>
+            <button type="button" data-close-panel="editAssetPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" id="editAssetForm" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="edit_asset">
+            <input type="hidden" name="id" id="edit_id">
+            <?php include __DIR__ . '/_asset_form.php'; ?>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="editAssetPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save Changes</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 3: Import CSV / XLSX -->
+    <section id="importAssetPanel" data-panel-group="assets" aria-labelledby="inline-import-asset-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-amber-500/60 p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                <h2 id="inline-import-asset-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Import Assets (CSV / XLSX)</h2>
+            </div>
+            <button type="button" data-close-panel="importAssetPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" enctype="multipart/form-data" data-ajax-form class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="import_assets_csv">
+            <div class="flex-1 flex flex-col gap-gutter-xs">
+                <label class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Select File (.xlsx or .csv)</label>
+                <input type="file" name="csv_file" accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required
+                    class="w-full px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-light-primary-container file:text-light-on-primary-container file:font-label file:text-label-sm">
+                <p class="font-body text-body-sm text-light-outline dark:text-dark-outline">Existing Control IDs are updated cleanly; IP &amp; MAC addresses register automatically in the IP module.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                <a href="?download_template=csv" class="inline-flex items-center gap-1 px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    <span class="material-symbols-outlined text-[18px] text-amber-500">download</span> Download Template
+                </a>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Upload &amp; Import</button>
+            </div>
+        </form>
+    </section>
+
     <!-- Filter / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <div class="relative flex-1 min-w-[200px]">
                 <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
@@ -767,11 +886,11 @@ if (!$is_ajax) {
 <?php endif; ?>
 
     <!-- Table -->
-    <div id="asset-table-container" class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm transition-opacity duration-200">
+    <div id="asset-table-container" data-hsnm-refresh="table" class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden transition-opacity duration-200">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse" id="mainTable">
                 <thead>
-                    <tr class="border-b border-slate-200 dark:border-[#232b3d] bg-white dark:bg-[#1a2130]">
+                    <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
                         <th class="no-print px-3 py-2 w-8 text-center"><input type="checkbox" onclick="toggleAll(this)" class="rounded h-3 w-3 text-primary"></th>
                         <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Control ID</th>
                         <th class="px-3 py-2 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">Brand / Model</th>
@@ -797,7 +916,7 @@ if (!$is_ajax) {
                                         <a href="<?= BASE_URL ?>/run_computers_to_assets_sync.php" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition-colors flex items-center gap-1.5 shadow-sm">
                                             <span class="material-symbols-outlined text-[16px]">sync</span> Sync Computers to Assets
                                         </a>
-                                        <button onclick="toggleModal('addAssetModal')" class="px-4 py-2 bg-primary text-white rounded-xl text-xs font-bold hover:bg-primary/90 transition-colors shadow-sm">
+                                        <button type="button" onclick="toggleInlinePanel('addAssetPanel')" class="px-4 py-2 bg-light-primary-container text-light-on-primary-container rounded font-label text-label-md hover:brightness-105 cursor-pointer">
                                             + Add Asset Manually
                                         </button>
                                     </div>
@@ -832,19 +951,26 @@ if (!$is_ajax) {
                                 </span>
                             </td>
                             <td class="px-3 py-2 font-mono text-slate-500 whitespace-nowrap"><?= htmlspecialchars($a['ip_address']??'-') ?></td>
-                            <td class="no-print px-3 py-2 text-right flex items-center justify-end gap-1">
-                                <button onclick="printSingle(<?= $a['id'] ?>)" class="p-1 rounded-lg text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 transition-colors" title="Print Inventory Form">
-                                    <span class="material-symbols-outlined text-[15px]">print</span>
-                                </button>
-                                <button onclick='openEditModal(<?= htmlspecialchars(json_encode($a), ENT_QUOTES) ?>)' class="p-1 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors" title="Edit">
-                                    <span class="material-symbols-outlined text-[15px]">edit</span>
-                                </button>
-                                <a href="<?= BASE_URL ?>/modules/maintenance/?asset_id=<?= $a['id'] ?>" class="p-1 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-500/10 transition-colors" title="View Maintenance">
-                                    <span class="material-symbols-outlined text-[15px]">build</span>
-                                </a>
-                                <button onclick='confirmDelete(<?= $a['id'] ?>, "<?= htmlspecialchars($a['control_id']??'Asset') ?>")' class="p-1 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-colors" title="Delete">
-                                    <span class="material-symbols-outlined text-[15px]">delete</span>
-                                </button>
+                            <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                    <button type="button" onclick="printSingle(<?= $a['id'] ?>)" class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-indigo-400 cursor-pointer" title="Print Inventory Form">
+                                        <span class="material-symbols-outlined text-title-sm">print</span>
+                                    </button>
+                                    <button type="button" onclick='openEditModal(<?= htmlspecialchars(json_encode($a), ENT_QUOTES) ?>)' class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer" title="Edit">
+                                        <span class="material-symbols-outlined text-title-sm">edit</span>
+                                    </button>
+                                    <a href="<?= BASE_URL ?>/modules/maintenance/?asset_id=<?= $a['id'] ?>" class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-sky-500" title="View Maintenance">
+                                        <span class="material-symbols-outlined text-title-sm">build</span>
+                                    </a>
+                                    <form method="POST" data-ajax-form data-ajax-confirm="Delete asset <?= htmlspecialchars($a['control_id'] ?? ('#' . $a['id']), ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                        <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                                        <input type="hidden" name="action" value="delete_asset">
+                                        <input type="hidden" name="id" value="<?= $a['id'] ?>">
+                                        <button type="submit" class="p-1 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer" title="Delete">
+                                            <span class="material-symbols-outlined text-title-sm">delete</span>
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -875,114 +1001,7 @@ if (!$is_ajax) {
 <?php if ($is_ajax) { exit; } ?>
 </div>
 
-<!-- ── Add Modal ─────────────────────────────────────────────────────────────── -->
-<div id="addAssetModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4" onclick="if(event.target===this)toggleModal('addAssetModal')">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-y-auto custom-scrollbar">
-        <div class="p-5 border-b border-slate-200 dark:border-[#232b3d] flex items-center justify-between sticky top-0 bg-white dark:bg-[#1a2130] z-10">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2"><span class="material-symbols-outlined text-primary">inventory_2</span> Add Asset</h3>
-            <button onclick="toggleModal('addAssetModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
-        </div>
-        <form method="POST" class="p-5 space-y-5">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="add_asset">
-            <?php include __DIR__ . '/_asset_form.php'; ?>
-            <div class="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('addAssetModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                <button type="submit" class="px-6 py-2 rounded-xl text-sm font-bold bg-primary text-white hover:bg-primary/90">Save Asset</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- ── Edit Modal ────────────────────────────────────────────────────────────── -->
-<div id="editAssetModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4" onclick="if(event.target===this)toggleModal('editAssetModal')">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-y-auto custom-scrollbar">
-        <div class="p-5 border-b border-slate-200 dark:border-[#232b3d] flex items-center justify-between sticky top-0 bg-white dark:bg-[#1a2130] z-10">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2"><span class="material-symbols-outlined text-primary">edit</span> Edit Asset</h3>
-            <button onclick="toggleModal('editAssetModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
-        </div>
-        <form method="POST" class="p-5 space-y-5" id="editAssetForm">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="edit_asset">
-            <input type="hidden" name="id" id="edit_id">
-            <?php include __DIR__ . '/_asset_form.php'; ?>
-            <div class="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('editAssetModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                <button type="submit" class="px-6 py-2 rounded-xl text-sm font-bold bg-primary text-white hover:bg-primary/90">Save Changes</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Delete Modal -->
-<div id="deleteModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-md p-6">
-        <h3 class="text-base font-bold text-slate-900 dark:text-white mb-2">Delete Asset</h3>
-        <p class="text-sm text-slate-500 mb-6">Delete <strong id="deleteLabel"></strong>? This cannot be undone.</p>
-        <form method="POST" class="flex justify-end gap-3">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="delete_asset">
-            <input type="hidden" name="id" id="deleteId">
-            <button type="button" onclick="toggleModal('deleteModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-            <button type="submit" class="px-5 py-2 rounded-xl text-sm font-bold bg-red-500 text-white hover:bg-red-600">Delete</button>
-        </form>
-    </div>
-</div>
-
-<!-- Import CSV Modal -->
-<div id="importCsvModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-lg p-6">
-        <div class="flex items-center justify-between border-b border-slate-200 dark:border-[#232b3d] pb-3 mb-4">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span class="material-symbols-outlined text-amber-600">upload_file</span> Import Assets
-            </h3>
-            <button type="button" onclick="toggleModal('importCsvModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white">
-                <span class="material-symbols-outlined">close</span>
-            </button>
-        </div>
-
-        <form method="POST" enctype="multipart/form-data" class="space-y-4">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="import_assets_csv">
-
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Select File <span class="normal-case font-normal text-slate-400">(.xlsx or .csv)</span></label>
-                <input type="file" name="csv_file" accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required
-                    class="w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500/10 file:text-amber-600 hover:file:bg-amber-500/20 file:cursor-pointer border border-slate-200 dark:border-[#232b3d] rounded-xl p-2 bg-slate-50 dark:bg-[#101622]">
-            </div>
-
-            <div class="p-3 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                <p class="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-[16px] text-amber-500">info</span> Supported Formats:
-                </p>
-                <p>&bull; <span class="font-semibold text-slate-700 dark:text-slate-300">.xlsx</span> — Excel template with built-in dropdown lists <span class="text-emerald-500 font-bold">(recommended)</span></p>
-                <p>&bull; <span class="font-semibold text-slate-700 dark:text-slate-300">.csv</span> — Standard Asset Inventory CSV or Computer Inventory CSV format.</p>
-                <p>&bull; Existing assets matching Control ID will be updated automatically.</p>
-                <p>&bull; IP &amp; MAC addresses will automatically register in the IP Module as Active.</p>
-                <div class="pt-2 border-t border-slate-200 dark:border-[#232b3d] mt-2 flex flex-col gap-1.5">
-                    <a href="?download_template=csv" class="inline-flex items-center gap-1.5 font-bold text-emerald-500 hover:text-emerald-400 hover:underline">
-                        <span class="material-symbols-outlined text-[15px]">download</span> Download Import Template (.xlsx)
-                    </a>
-                    <div class="text-[10px] text-slate-400 dark:text-slate-500 pl-6 leading-5">
-                        <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col D: <strong>Source</strong> (Purchased/Donation/Personal)</span><br>
-                        <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col W: <strong>OS Licensed</strong> &amp; Col AA: <strong>MS Office Licensed</strong> (Yes/No)</span><br>
-                        <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col AD: <strong>Status</strong> (Active/Maintenance/Retired)</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('importCsvModal')" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 flex items-center gap-1.5 shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">upload</span> Upload &amp; Import
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <script>
-function toggleModal(id){const e=document.getElementById(id);e.classList.toggle('hidden');e.classList.toggle('flex');}
 function toggleAll(s){document.querySelectorAll('.item-checkbox').forEach(c=>c.checked=s.checked);}
 
 function exportCsvSelected(){
@@ -1037,16 +1056,19 @@ function printSelected(){
 function printSingle(id){
     window.open('print.php?ids=' + id, '_blank');
 }
-function confirmDelete(id,label){document.getElementById('deleteId').value=id;document.getElementById('deleteLabel').textContent=label;toggleModal('deleteModal');}
 function openEditModal(item){
     const f=document.getElementById('editAssetForm');
     document.getElementById('edit_id').value=item.id;
+    const badge=document.getElementById('editAssetBadge');
+    if(badge) badge.textContent=item.control_id||('ID #'+item.id);
     ['control_id','department','end_user','source','mr_ics','item_code','cost','brand_model','serial_number','ptr_number','processor','memory','storage','gpu','monitor','monitor_sn','printer','printer_sn','ups_avr','ups_avr_sn','keyboard_mouse','os_version','ip_address','mac_address','ms_office','antivirus','scan_date','status','remarks','encoded_by'].forEach(k=>{
         const el=f.querySelector(`[name="${k}"]`);if(el)el.value=item[k]??'';
     });
     const osl=f.querySelector('[name="os_licensed"]'); if(osl) osl.checked=(item.os_licensed===true||item.os_licensed==='t');
     const msl=f.querySelector('[name="ms_office_licensed"]'); if(msl) msl.checked=(item.ms_office_licensed===true||item.ms_office_licensed==='t');
-    toggleModal('editAssetModal');
+    if(typeof toggleInlinePanel==='function'){
+        toggleInlinePanel('editAssetPanel',true,{focusSelector:'[name="brand_model"]',resetDirtyFromCurrent:true});
+    }
 }
 
 // ── Live Search ─────────────────────────────────────────────────────────────

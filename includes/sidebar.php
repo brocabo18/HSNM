@@ -60,344 +60,315 @@ elseif (strpos($current_path, '/modules/reports') !== false)
     $active_page = 'reports';
 elseif (strpos($current_path, '/modules/settings') !== false)
     $active_page = 'settings';
-?>
-<?php
-// Sidebar logic
+
+$navBase = 'flex items-center gap-gutter-sm px-3 py-2 rounded transition-colors duration-state-change';
+$navInactive = 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high';
+$navActive = 'bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary';
+$subBase = 'px-3 py-1.5 rounded flex items-center gap-gutter-xs font-body text-body-sm transition-colors duration-state-change';
+$subInactive = 'text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container-high/50 dark:hover:bg-dark-surface-container-high/50';
+$subActive = 'bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary font-semibold';
 ?>
 <!-- Sidebar -->
 <aside id="main-sidebar"
-    class="w-64 border-r border-[#232b3d] dark:border-[#232b3d] border-slate-200 bg-white dark:bg-[#101622] flex flex-col h-screen flex-shrink-0">
-    <div class="p-4 md:p-6 flex items-center gap-3 border-b border-slate-200 dark:border-[#232b3d]">
-        <div class="bg-primary/10 size-10 rounded-lg flex items-center justify-center text-primary flex-shrink-0">
-            <span class="material-symbols-outlined">hub</span>
-        </div>
-        <div class="flex-1 min-w-0">
-            <h1 class="text-slate-800 dark:text-white text-xs font-bold leading-none truncate"><?= APP_NAME ?></h1>
-            <p class="text-slate-500 dark:text-[#9da6b9] text-xs mt-1">Network Management</p>
+    class="w-60 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between p-gutter-md gap-gutter-md h-screen">
+    <!-- Brand -->
+    <div class="flex items-center justify-between gap-gutter-sm px-gutter-xs pt-gutter-xs shrink-0">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <div class="w-9 h-9 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-primary dark:text-dark-primary shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">hub</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+                <span class="font-headline text-title-sm text-light-on-surface dark:text-dark-on-surface truncate"><?= APP_NAME ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline truncate">Network Management</span>
+            </div>
         </div>
         <!-- Mobile close button -->
         <button onclick="closeSidebar()"
-            class="md:hidden size-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors flex-shrink-0"
+            class="lg:hidden w-8 h-8 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors shrink-0"
             aria-label="Close menu">
-            <span class="material-symbols-outlined text-[17px]">close</span>
+            <span class="material-symbols-outlined text-[18px]">close</span>
         </button>
     </div>
 
-    <nav class="flex-1 p-4 space-y-1 overflow-y-auto custom-scrollbar">
-        <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'dashboard' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+    <nav aria-label="Main navigation" class="flex-1 flex flex-col gap-gutter-xs overflow-y-auto custom-scrollbar pr-1">
+        <a class="<?= $navBase ?> <?= $active_page === 'dashboard' ? $navActive : $navInactive ?>"
             href="<?= BASE_URL ?>/">
-            <span class="material-symbols-outlined text-[17px]">dashboard</span>
-            <span class="text-xs font-medium">Overview</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">grid_view</span>
+            <span class="font-label text-label-md">Overview</span>
         </a>
 
         <?php if (canAccessModule('routers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'routers' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'routers' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/routers/">
-                <span class="material-symbols-outlined text-[17px]">router</span>
-                <span class="text-xs font-medium">Routers</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">router</span>
+                <span class="font-label text-label-md">Routers</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('switches')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'switches' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'switches' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/switches/">
-                <span class="material-symbols-outlined text-[17px]">switch</span>
-                <span class="text-xs font-medium">Switches</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">dns</span>
+                <span class="font-label text-label-md">Switches</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('ips')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'ips' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'ips' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/ips/">
-                <span class="material-symbols-outlined text-[17px]">dns</span>
-                <span class="text-xs font-medium">IP Addresses</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">lan</span>
+                <span class="font-label text-label-md">IP Addresses</span>
             </a>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'ips_jasmc_st' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/ips_jasmc_st/" title="JASMC &mdash; Sto. Tomas IP Addresses">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">JASMC-ST</span>
-            </a>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'ips_jasmc_vt' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/ips_jasmc_vt/" title="JASMC &mdash; Victoria Tarlac IP Addresses">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">JASMC-VT</span>
-            </a>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'ips_doh_jbl_cmc' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/ips_doh_jbl_cmc/" title="DOH-JBL Children's Medical Center IP Addresses">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">DOH-JBL-CMC</span>
-            </a>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'ips_outsourced' ? 'bg-violet-500/10 text-violet-500 font-bold' : 'text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white' ?>"
-                href="<?= BASE_URL ?>/modules/ips_outsourced/" title="Outsourced / Donated IPs (JBL-OS-)">
-                <span class="material-symbols-outlined text-[15px]">handshake</span>
-                <span class="text-xs font-medium">Outsourced IPs</span>
-            </a>
-            <?php
-            $dhcp_nav_count = 0;
-            try {
-                $dhcp_nav_count = (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE deleted_at IS NULL AND ip_address ILIKE '%DHCP%'")->fetchColumn();
-            } catch (Exception $dhcp_e) {}
-            ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'ips_dhcp' ? 'bg-sky-500/10 text-sky-500 font-bold' : 'text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white' ?>"
-                href="<?= BASE_URL ?>/modules/ips_dhcp/" title="Workstations set to DHCP in Computer Inventory">
-                <span class="material-symbols-outlined text-[15px]">dynamic_form</span>
-                <span class="text-xs font-medium">DHCP</span>
-                <?php if ($dhcp_nav_count > 0): ?>
-                    <span class="ml-auto text-[10px] font-bold bg-sky-500/15 text-sky-500 border border-sky-500/30 rounded-full px-1.5 py-0.5 leading-none"><?= $dhcp_nav_count ?></span>
-                <?php endif; ?>
-            </a>
+            <div class="pl-5 flex flex-col gap-gutter-xs">
+                <a class="<?= $subBase ?> <?= $active_page === 'ips_jasmc_st' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/ips_jasmc_st/" title="JASMC &mdash; Sto. Tomas IP Addresses">
+                    <span>JASMC-ST</span>
+                </a>
+                <a class="<?= $subBase ?> <?= $active_page === 'ips_jasmc_vt' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/ips_jasmc_vt/" title="JASMC &mdash; Victoria Tarlac IP Addresses">
+                    <span>JASMC-VT</span>
+                </a>
+                <a class="<?= $subBase ?> <?= $active_page === 'ips_doh_jbl_cmc' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/ips_doh_jbl_cmc/" title="DOH-JBL Children's Medical Center IP Addresses">
+                    <span>DOH-JBL-CMC</span>
+                </a>
+                <a class="<?= $subBase ?> <?= $active_page === 'ips_outsourced' ? 'bg-violet-500/10 border border-violet-500/30 text-violet-500 font-semibold' : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/ips_outsourced/" title="Outsourced / Donated IPs (JBL-OS-)">
+                    <span>Outsourced IPs</span>
+                </a>
+                <?php
+                $dhcp_nav_count = 0;
+                try {
+                    $dhcp_nav_count = (int)$pdo->query("SELECT COUNT(*) FROM computers WHERE deleted_at IS NULL AND ip_address ILIKE '%DHCP%'")->fetchColumn();
+                } catch (Exception $dhcp_e) {}
+                ?>
+                <a class="<?= $subBase ?> justify-between <?= $active_page === 'ips_dhcp' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/ips_dhcp/" title="Workstations set to DHCP in Computer Inventory">
+                    <span>DHCP</span>
+                    <?php if ($dhcp_nav_count > 0): ?>
+                        <span class="px-1.5 py-0.5 rounded-full bg-light-surface-container-highest dark:bg-dark-surface-container-highest font-label text-label-sm text-light-primary dark:text-dark-primary tabular-nums leading-none"><?= $dhcp_nav_count ?></span>
+                    <?php endif; ?>
+                </a>
+            </div>
         <?php endif; ?>
 
         <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'computers' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'computers' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/computers/">
-                <span class="material-symbols-outlined text-[17px]">computer</span>
-                <span class="text-xs font-medium">Computers</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">computer</span>
+                <span class="font-label text-label-md">Computers</span>
             </a>
-        <?php endif; ?>
-
-        <?php
-        // Supervisor Approval — admin/supervisor only
-        $sa_role = $_SESSION['role'] ?? '';
-        if (in_array($sa_role, ['admin', 'supervisor'])):
-            $sa_pending = 0;
-            try {
-                $sa_q = $pdo->query("SELECT COUNT(*) FROM pending_computers WHERE approval_status = 'Pending'");
-                $sa_pending = (int)$sa_q->fetchColumn();
-            } catch (Exception $sa_e) {}
-        ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'supervisor_approval' ? 'bg-amber-500/10 text-amber-500 font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/supervisor_approval/index.php"
-                title="Review and approve newly submitted computers">
-                <span class="material-symbols-outlined text-[15px]">verified_user</span>
-                <span class="text-xs font-medium">Supervisor Approval</span>
-                <?php if ($sa_pending > 0): ?>
-                    <span class="ml-auto text-[10px] font-bold bg-amber-500 text-white rounded-full px-1.5 py-0.5 leading-none"><?= $sa_pending ?></span>
+            <div class="pl-5 flex flex-col gap-gutter-xs">
+                <?php
+                $sa_role = $_SESSION['role'] ?? '';
+                if (in_array($sa_role, ['admin', 'supervisor'])):
+                    $sa_pending = 0;
+                    try {
+                        $sa_q = $pdo->query("SELECT COUNT(*) FROM pending_computers WHERE approval_status = 'Pending'");
+                        $sa_pending = (int)$sa_q->fetchColumn();
+                    } catch (Exception $sa_e) {}
+                ?>
+                    <a class="<?= $subBase ?> justify-between <?= $active_page === 'supervisor_approval' ? 'bg-amber-500/10 border border-amber-500/30 text-amber-500 font-semibold' : $subInactive ?>"
+                        href="<?= BASE_URL ?>/modules/supervisor_approval/index.php"
+                        title="Review and approve newly submitted computers">
+                        <span>Supervisor Approval</span>
+                        <?php if ($sa_pending > 0): ?>
+                            <span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-label text-label-sm tabular-nums leading-none"><?= $sa_pending ?></span>
+                        <?php endif; ?>
+                    </a>
                 <?php endif; ?>
-            </a>
-        <?php endif; ?>
 
-        <?php
-        // Trash — admin and editor
-        $tr_role = $_SESSION['role'] ?? '';
-        if (in_array($tr_role, ['admin', 'editor'])):
-            $trash_count = 0;
-            try {
-                $trash_q = $pdo->query("SELECT COUNT(*) FROM computers WHERE deleted_at IS NOT NULL");
-                $trash_count = (int)$trash_q->fetchColumn();
-            } catch (Exception $trash_e) {}
-        ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'trash' ? 'bg-red-500/10 text-red-500 font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/trash/index.php"
-                title="Deleted computers — restore or permanently remove">
-                <span class="material-symbols-outlined text-[15px]">delete</span>
-                <span class="text-xs font-medium">Trash</span>
-                <?php if ($trash_count > 0): ?>
-                    <span class="ml-auto text-[10px] font-bold bg-red-500 text-white rounded-full px-1.5 py-0.5 leading-none"><?= $trash_count ?></span>
+                <?php
+                $tr_role = $_SESSION['role'] ?? '';
+                if (in_array($tr_role, ['admin', 'editor'])):
+                    $trash_count = 0;
+                    try {
+                        $trash_q = $pdo->query("SELECT COUNT(*) FROM computers WHERE deleted_at IS NOT NULL");
+                        $trash_count = (int)$trash_q->fetchColumn();
+                    } catch (Exception $trash_e) {}
+                ?>
+                    <a class="<?= $subBase ?> justify-between <?= $active_page === 'trash' ? 'bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error/30 dark:border-dark-error/30 text-light-error dark:text-dark-error font-semibold' : $subInactive ?>"
+                        href="<?= BASE_URL ?>/modules/trash/index.php"
+                        title="Deleted computers — restore or permanently remove">
+                        <span>Trash</span>
+                        <?php if ($trash_count > 0): ?>
+                            <span class="px-1.5 py-0.5 rounded-full bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error font-label text-label-sm tabular-nums leading-none"><?= $trash_count ?></span>
+                        <?php endif; ?>
+                    </a>
                 <?php endif; ?>
-            </a>
+
+                <a class="<?= $subBase ?> <?= $active_page === 'jasmc_st' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/jasmc_st/" title="JASMC &mdash; Sto. Tomas">
+                    <span>JASMC-ST</span>
+                </a>
+                <a class="<?= $subBase ?> <?= $active_page === 'jasmc_vt' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/jasmc_vt/" title="JASMC &mdash; Victoria Tarlac">
+                    <span>JASMC-VT</span>
+                </a>
+                <a class="<?= $subBase ?> <?= $active_page === 'doh_jbl_cmc' ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/doh_jbl_cmc/" title="DOH-JBL Children's Medical Center">
+                    <span>DOH-JBL-CMC</span>
+                </a>
+                <a class="<?= $subBase ?> <?= $active_page === 'outsourced' ? 'bg-violet-500/10 border border-violet-500/30 text-violet-500 font-semibold' : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/outsourced/" title="Outsourced / Donated Computers (JBL-OS-)">
+                    <span>Outsourced</span>
+                </a>
+            </div>
         <?php endif; ?>
 
         <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'jasmc_st' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/jasmc_st/" title="JASMC &mdash; Sto. Tomas">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">JASMC-ST</span>
-            </a>
-        <?php endif; ?>
-
-        <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'jasmc_vt' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/jasmc_vt/" title="JASMC &mdash; Victoria Tarlac">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">JASMC-VT</span>
-            </a>
-        <?php endif; ?>
-
-        <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'doh_jbl_cmc' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/doh_jbl_cmc/" title="DOH-JBL Children's Medical Center">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">DOH-JBL-CMC</span>
-            </a>
-        <?php endif; ?>
-
-        <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg ml-3 <?= $active_page === 'outsourced' ? 'bg-violet-500/10 text-violet-500 font-bold' : '' ?>"
-                href="<?= BASE_URL ?>/modules/outsourced/" title="Outsourced / Donated Computers (JBL-OS-)">
-                <span class="material-symbols-outlined text-[15px]">subdirectory_arrow_right</span>
-                <span class="text-xs font-medium">Outsourced</span>
-            </a>
-        <?php endif; ?>
-
-        <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'assets' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'assets' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/assets/">
-                <span class="material-symbols-outlined text-[17px]">inventory_2</span>
-                <span class="text-xs font-medium">Asset Inventory</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">inventory_2</span>
+                <span class="font-label text-label-md">Asset Inventory</span>
             </a>
-        <?php endif; ?>
-
-        <?php if (canAccessModule('computers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'maintenance' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'maintenance' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/maintenance/">
-                <span class="material-symbols-outlined text-[17px]">build</span>
-                <span class="text-xs font-medium">Maintenance</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">build</span>
+                <span class="font-label text-label-md">Maintenance</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('firewall')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'firewall' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'firewall' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/firewall/">
-                <span class="material-symbols-outlined text-[17px]">security</span>
-                <span class="text-xs font-medium">Firewall</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">security</span>
+                <span class="font-label text-label-md">Firewall</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('office')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'office' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'office' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/office/">
-                <span class="material-symbols-outlined text-[17px]">apps</span>
-                <span class="text-xs font-medium">MS Office</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">apps</span>
+                <span class="font-label text-label-md">MS Office</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('reconciliation')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'reconciliation' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'reconciliation' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/reconciliation/">
-                <span class="material-symbols-outlined text-[17px]">sync_alt</span>
-                <span class="text-xs font-medium">Compare & Sync</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">sync_alt</span>
+                <span class="font-label text-label-md">Compare &amp; Sync</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('ics')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'ics' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'ics' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/ics/">
-                <span class="material-symbols-outlined text-[17px]">inventory</span>
-                <span class="text-xs font-medium">ICS Inventory</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">inventory</span>
+                <span class="font-label text-label-md">ICS Inventory</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('pabx')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'pabx' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'pabx' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/pabx/">
-                <span class="material-symbols-outlined text-[17px]">phone_in_talk</span>
-                <span class="text-xs font-medium">PABX Directory</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">phone_in_talk</span>
+                <span class="font-label text-label-md">PABX Directory</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('ihoms_links')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'ihoms_links' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'ihoms_links' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/ihoms_links/">
-                <span class="material-symbols-outlined text-[17px]">link</span>
-                <span class="text-xs font-medium">IS Links</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">link</span>
+                <span class="font-label text-label-md">IS Links</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('printers')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'printers' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'printers' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/printers/">
-                <span class="material-symbols-outlined text-[17px]">print</span>
-                <span class="text-xs font-medium">Printers</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">print</span>
+                <span class="font-label text-label-md">Printers</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('queueing_tv')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'queueing_tv' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'queueing_tv' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/queueing_tv/">
-                <span class="material-symbols-outlined text-[17px]">tv</span>
-                <span class="text-xs font-medium">Queueing TV</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">tv</span>
+                <span class="font-label text-label-md">Queueing TV</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('reports')): ?>
-        <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'reports' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
-            href="<?= BASE_URL ?>/modules/reports/">
-            <span class="material-symbols-outlined text-[17px]">bar_chart</span>
-            <span class="text-xs font-medium">Reports</span>
-        </a>
+            <a class="<?= $navBase ?> <?= $active_page === 'reports' ? $navActive : $navInactive ?>"
+                href="<?= BASE_URL ?>/modules/reports/">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">bar_chart</span>
+                <span class="font-label text-label-md">Reports</span>
+            </a>
         <?php endif; ?>
 
-        <div class="h-px bg-slate-200 dark:bg-[#232b3d] my-2"></div>
+        <div class="h-px bg-light-outline-variant dark:bg-dark-outline-variant my-gutter-xs"></div>
 
         <?php if ((!isset($_SESSION['role']) || $_SESSION['role'] !== 'viewer') && canAccessModule('logs')): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'logs' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'logs' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/logs/">
-                <span class="material-symbols-outlined text-[17px]">history</span>
-                <span class="text-xs font-medium">Audit Logs</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">history</span>
+                <span class="font-label text-label-md">Audit Logs</span>
             </a>
         <?php endif; ?>
 
         <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'settings' ? 'bg-primary/10 text-primary font-bold' : '' ?>"
+            <a class="<?= $navBase ?> <?= $active_page === 'settings' ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/settings/">
-                <span class="material-symbols-outlined text-[17px]">settings</span>
-                <span class="text-xs font-medium">Settings</span>
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+                <span class="font-label text-label-md">Settings</span>
             </a>
         <?php endif; ?>
 
         <?php if (canAccessModule('changelog')): ?>
-            <a class=" flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900
-                dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg
-                <?= $active_page === 'changelog' ? 'bg-primary/10 text-primary font-bold' : '' ?>" href="
-                <?= BASE_URL ?>/modules/changelog/">
-                <span class="material-symbols-outlined text-[17px]">update</span>
-                <span class="text-xs font-medium">Changelog</span> </a>
+            <a class="<?= $navBase ?> <?= $active_page === 'changelog' ? $navActive : $navInactive ?>"
+                href="<?= BASE_URL ?>/modules/changelog/">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">update</span>
+                <span class="font-label text-label-md">Changelog</span>
+            </a>
         <?php endif; ?>
 
         <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
-            <a class="flex items-center gap-2.5 px-3 py-1.5 text-slate-600 dark:text-[#9da6b9] hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2130] transition-colors rounded-lg <?= $active_page === 'data_sync' ? 'bg-primary/10 text-primary font-bold' : '' ?>" href="<?= BASE_URL ?>/sync_neon.php">
-                <span class="material-symbols-outlined text-[17px]">sync</span>
-                <span class="text-xs font-medium">Data Sync</span>
+            <a class="<?= $navBase ?> <?= $active_page === 'data_sync' ? $navActive : $navInactive ?>"
+                href="<?= BASE_URL ?>/sync_neon.php">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">sync</span>
+                <span class="font-label text-label-md">Data Sync</span>
             </a>
         <?php endif; ?>
-        </nav>
+    </nav>
 
-    <div class="mt-auto p-4 border-t border-slate-200 dark:border-[#232b3d] space-y-3">
-        <!-- Theme Toggle Button -->
-        <button onclick="toggleTheme()"
-            class="w-full flex items-center gap-3 p-3 bg-[#1a2130] dark:bg-[#1a2130] bg-white rounded-xl hover:bg-[#f1f5f9] dark:hover:bg-[#242b3d] transition-all group border border-transparent dark:border-transparent hover:border-primary/20">
-            <div class="size-8 rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                <!-- Sun icon for light mode (shown in dark mode) -->
-                <span class="material-symbols-outlined text-[20px] dark:block hidden">light_mode</span>
-                <!-- Moon icon for dark mode (shown in light mode) -->
-                <span class="material-symbols-outlined text-[20px] dark:hidden block">dark_mode</span>
-            </div>
-            <div class="flex-1 text-left">
-                <p class="text-xs font-bold text-slate-700 dark:text-white">
-                    <span class="dark:hidden">Dark Mode</span>
-                    <span class="hidden dark:inline">Light Mode</span>
-                </p>
-                <p class="text-[10px] text-slate-500">Switch theme</p>
-            </div>
-            <span
-                class="material-symbols-outlined text-slate-400 group-hover:text-primary transition-colors text-[18px]">toggle_on</span>
+    <!-- Sidebar Footer -->
+    <div class="flex flex-col gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant shrink-0">
+        <button id="theme-toggle-btn" type="button" onclick="toggleTheme()"
+            class="flex items-center justify-between px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change cursor-pointer">
+            <span class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary dark:block hidden" aria-hidden="true">light_mode</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary dark:hidden block" aria-hidden="true">dark_mode</span>
+                <span class="font-label text-label-sm">Switch theme</span>
+            </span>
+            <span class="material-symbols-outlined text-title-md dark:hidden block" aria-hidden="true">toggle_off</span>
+            <span class="material-symbols-outlined text-title-md dark:block hidden text-light-primary dark:text-dark-primary" aria-hidden="true">toggle_on</span>
         </button>
 
-        <!-- User Profile / Logout -->
         <a href="<?= BASE_URL ?>/logout"
-            class="flex items-center gap-3 p-3 bg-[#1a2130] dark:bg-[#1a2130] bg-white rounded-xl hover:bg-[#f1f5f9] dark:hover:bg-[#242b3d] transition-colors group border border-transparent dark:border-transparent hover:border-red-200 dark:hover:border-transparent">
-            <div
-                class="size-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
-                <?= strtoupper(substr($_SESSION['username'] ?? 'U', 0, 1)) ?>
+            class="flex items-center justify-between px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-light-error/50 dark:hover:border-dark-error/50 transition-colors group">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+                <span class="w-7 h-7 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container flex items-center justify-center font-label text-label-sm shrink-0">
+                    <?= strtoupper(substr($_SESSION['username'] ?? 'U', 0, 1)) ?>
+                </span>
+                <div class="flex flex-col min-w-0">
+                    <span class="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                        <?= htmlspecialchars($_SESSION['username'] ?? 'User') ?>
+                    </span>
+                    <span class="font-body text-body-sm text-light-outline dark:text-dark-outline truncate">
+                        <?= htmlspecialchars($_SESSION['role'] ?? 'user') ?>
+                    </span>
+                </div>
             </div>
-            <div class="flex-1 min-w-0">
-                <p class="text-xs font-bold text-slate-700 dark:text-white truncate">
-                    <?= htmlspecialchars($_SESSION['username'] ?? 'User') ?>
-                </p>
-                <p class="text-[10px] text-slate-500">
-                    <?= htmlspecialchars($_SESSION['role'] ?? 'user') ?>
-                </p>
-            </div>
-            <span
-                class="material-symbols-outlined text-slate-500 group-hover:text-red-400 transition-colors">logout</span>
+            <span class="material-symbols-outlined text-title-md text-light-outline dark:text-dark-outline group-hover:text-light-error dark:group-hover:text-dark-error transition-colors" aria-hidden="true">logout</span>
         </a>
 
-        <!-- App Version -->
-        <div class="text-center pt-0.5">
-            <a href="<?= BASE_URL ?>/modules/changelog/" class="text-[10px] font-mono text-slate-400 hover:text-primary transition-colors">
-                <?= isset($pdo) ? getAppVersion($pdo) : 'v1.16.0' ?>
-            </a>
-        </div>
+        <a href="<?= BASE_URL ?>/modules/changelog/" class="text-center font-mono text-body-sm text-light-outline dark:text-dark-outline hover:text-light-primary dark:hover:text-dark-primary transition-colors">
+            <?= isset($pdo) ? getAppVersion($pdo) : 'v1.16.0' ?>
+        </a>
     </div>
 </aside>

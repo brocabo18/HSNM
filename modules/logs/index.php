@@ -111,13 +111,13 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
+    <header class="pb-gutter-md flex flex-col md:flex-row items-start md:items-end justify-between gap-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
         <div>
             <div class="flex items-center gap-2 mb-1">
                 <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-blue-500/10 text-blue-500 border border-blue-500/20">System Logs</span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Audit Logs</h2>
+            <h2 class="text-2xl font-bold text-light-on-surface dark:text-dark-on-surface">Audit Logs</h2>
             <?php if ($filter_action !== 'All' && !empty($filter_action)): ?>
                 <p class="text-xs text-slate-400 mt-0.5">
                     Showing <span class="text-primary font-bold"><?= htmlspecialchars(ucfirst(str_replace('_', ' ', $filter_action))) ?></span> statistics
@@ -135,7 +135,7 @@ require_once '../../includes/sidebar.php';
         : 'Updates';
     ?>
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">IP <?= $action_label ?></span>
                 <span class="material-symbols-outlined text-emerald-500 text-base">dns</span>
@@ -143,7 +143,7 @@ require_once '../../includes/sidebar.php';
             <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($stats['ip'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">Network events</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Router <?= $action_label ?></span>
                 <span class="material-symbols-outlined text-blue-500 text-base">router</span>
@@ -151,7 +151,7 @@ require_once '../../includes/sidebar.php';
             <p class="text-2xl font-bold mt-1 text-blue-500"><?= number_format($stats['router'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">Routing events</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Switch <?= $action_label ?></span>
                 <span class="material-symbols-outlined text-purple-500 text-base">hub</span>
@@ -159,7 +159,7 @@ require_once '../../includes/sidebar.php';
             <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($stats['switch'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">Switching events</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">User <?= $action_label ?></span>
                 <span class="material-symbols-outlined text-amber-500 text-base">person</span>
@@ -167,7 +167,7 @@ require_once '../../includes/sidebar.php';
             <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($stats['user'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">User account events</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Reconcile <?= $action_label ?></span>
                 <span class="material-symbols-outlined text-cyan-500 text-base">sync_alt</span>
@@ -178,11 +178,11 @@ require_once '../../includes/sidebar.php';
     </div>
 
     <!-- Filters / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm mb-4 no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <div class="relative flex-1 min-w-[200px]">
                 <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
-                <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>" placeholder="Search logs..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-primary">
+                <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>" placeholder="Search logs..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder-slate-400 focus:outline-none focus:border-primary">
             </div>
             <input type="hidden" name="action"   id="hid_lg_action"   value="<?= htmlspecialchars($filter_action) ?>">
             <input type="hidden" name="resource" id="hid_lg_resource" value="<?= htmlspecialchars($filter_resource) ?>">
@@ -193,13 +193,13 @@ require_once '../../includes/sidebar.php';
             elseif($filter_resource!=='All'&&$filter_resource!==''){$lg_ac='resource';$lg_av=$filter_resource;$lg_al=ucfirst($filter_resource);}
             elseif($filter_user!=='All'&&$filter_user!=='')  {$lg_ac='user';    $lg_av=$filter_user;    $lg_al=$filter_user;}
             ?>
-            <select id="lg_cat" onchange="lgOnCat(this.value)" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select id="lg_cat" onchange="lgOnCat(this.value)" class="px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                 <option value="">Filter by...</option>
                 <option value="action"   <?= $lg_ac==='action'  ?'selected':'' ?>>Action</option>
                 <option value="resource" <?= $lg_ac==='resource'?'selected':'' ?>>Resource</option>
                 <option value="user"     <?= $lg_ac==='user'    ?'selected':'' ?>>User</option>
             </select>
-            <select id="lg_val" onchange="lgApply(this.value)" class="<?= $lg_ac?'':'hidden' ?> px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary max-w-[200px]">
+            <select id="lg_val" onchange="lgApply(this.value)" class="<?= $lg_ac?'':'hidden' ?> px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary max-w-[200px]">
             </select>
             <?php if($lg_ac): ?>
             <div class="inline-flex items-center gap-1 px-2.5 py-1 bg-primary/10 border border-primary/20 text-primary text-xs font-semibold rounded-lg">
@@ -247,12 +247,12 @@ require_once '../../includes/sidebar.php';
             <!-- Date Range Filter -->
             <div class="flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[16px] text-slate-400">calendar_month</span>
-                <input type="date" name="date_from" id="dateFrom" value="<?= htmlspecialchars($filter_date_from) ?>" title="From date" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+                <input type="date" name="date_from" id="dateFrom" value="<?= htmlspecialchars($filter_date_from) ?>" title="From date" class="px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                 <span class="text-xs text-slate-400">&ndash;</span>
-                <input type="date" name="date_to" id="dateTo" value="<?= htmlspecialchars($filter_date_to) ?>" title="To date" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+                <input type="date" name="date_to" id="dateTo" value="<?= htmlspecialchars($filter_date_to) ?>" title="To date" class="px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
             </div>
 
-            <select name="limit" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select name="limit" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                 <option value="15" <?= $limit_param == '15' ? 'selected' : '' ?>>15</option>
                 <option value="50" <?= $limit_param == '50' ? 'selected' : '' ?>>50</option>
                 <option value="100" <?= $limit_param == '100' ? 'selected' : '' ?>>100</option>
@@ -276,8 +276,8 @@ require_once '../../includes/sidebar.php';
             <?php if ($total_pages > 1): ?>
                 <div class="ml-auto flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <span>Page <?= $page ?> of <?= $total_pages ?></span>
-                    <a href="?page=<?= max(1, $page - 1) ?>&search=<?= urlencode($search_term) ?>&action=<?= urlencode($filter_action) ?>&resource=<?= urlencode($filter_resource) ?>&user=<?= urlencode($filter_user) ?>&date_from=<?= urlencode($filter_date_from) ?>&date_to=<?= urlencode($filter_date_to) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-slate-100 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-300 <?= $page <= 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-[#232b3d]' ?>"><span class="material-symbols-outlined text-sm block">chevron_left</span></a>
-                    <a href="?page=<?= min($total_pages, $page + 1) ?>&search=<?= urlencode($search_term) ?>&action=<?= urlencode($filter_action) ?>&resource=<?= urlencode($filter_resource) ?>&user=<?= urlencode($filter_user) ?>&date_from=<?= urlencode($filter_date_from) ?>&date_to=<?= urlencode($filter_date_to) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-slate-100 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-300 <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-[#232b3d]' ?>"><span class="material-symbols-outlined text-sm block">chevron_right</span></a>
+                    <a href="?page=<?= max(1, $page - 1) ?>&search=<?= urlencode($search_term) ?>&action=<?= urlencode($filter_action) ?>&resource=<?= urlencode($filter_resource) ?>&user=<?= urlencode($filter_user) ?>&date_from=<?= urlencode($filter_date_from) ?>&date_to=<?= urlencode($filter_date_to) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-300 <?= $page <= 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>"><span class="material-symbols-outlined text-sm block">chevron_left</span></a>
+                    <a href="?page=<?= min($total_pages, $page + 1) ?>&search=<?= urlencode($search_term) ?>&action=<?= urlencode($filter_action) ?>&resource=<?= urlencode($filter_resource) ?>&user=<?= urlencode($filter_user) ?>&date_from=<?= urlencode($filter_date_from) ?>&date_to=<?= urlencode($filter_date_to) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-300 <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>"><span class="material-symbols-outlined text-sm block">chevron_right</span></a>
                 </div>
             <?php endif; ?>
         </form>
@@ -285,11 +285,11 @@ require_once '../../includes/sidebar.php';
 
     <!-- Table -->
     <div
-        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm">
+        class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden shadow-sm">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-white dark:bg-[#1a2130] border-b border-light-outline-variant dark:border-dark-outline-variant">
                         <th class="px-6 py-1 text-xs font-bold text-slate-500 uppercase whitespace-nowrap">Timestamp
                         </th>
                         <th class="px-6 py-1 text-xs font-bold text-slate-500 uppercase whitespace-nowrap">User</th>
@@ -303,18 +303,18 @@ require_once '../../includes/sidebar.php';
                             Address</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#232b3d]/50">
+                <tbody class="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40">
                     <?php if (empty($logs)): ?>
                         <tr>
                             <td colspan="6" class="px-6 py-12 text-center text-slate-500">No logs found.</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($logs as $log): ?>
-                            <tr class="hover:bg-white/5 transition-colors border-b border-slate-200 dark:border-[#232b3d]/30">
+                            <tr class="hover:bg-white/5 transition-colors border-b border-light-outline-variant dark:border-dark-outline-variant/30">
                                 <td class="px-6 py-1 text-sm text-slate-600 dark:text-slate-400 font-mono whitespace-nowrap">
                                     <?= date('M d, Y H:i:s', strtotime($log['created_at'])) ?>
                                 </td>
-                                <td class="px-6 py-1 text-sm text-slate-900 dark:text-white whitespace-nowrap">
+                                <td class="px-6 py-1 text-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
                                     <?= htmlspecialchars($log['username'] ?? 'System') ?>
                                 </td>
                                 <td class="px-6 py-1 text-sm text-slate-700 dark:text-slate-300 whitespace-nowrap">
@@ -344,7 +344,7 @@ require_once '../../includes/sidebar.php';
         <div class="mt-6 flex justify-center gap-2">
             <?php if ($page > 1): ?>
                 <a href="?page=<?= $page - 1 ?>&search=<?= urlencode($search_term) ?>&action=<?= urlencode($filter_action) ?>&resource=<?= urlencode($filter_resource) ?>&user=<?= urlencode($filter_user) ?>&date_from=<?= urlencode($filter_date_from) ?>&date_to=<?= urlencode($filter_date_to) ?>&limit=<?= $limit_param ?>"
-                    class="px-3 py-2 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Previous</a>
+                    class="px-3 py-2 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Previous</a>
             <?php endif; ?>
 
             <span class="px-3 py-2 bg-primary/10 border border-primary/20 text-primary text-xs rounded-lg">
@@ -355,7 +355,7 @@ require_once '../../includes/sidebar.php';
 
             <?php if ($page < $total_pages): ?>
                 <a href="?page=<?= $page + 1 ?>&search=<?= urlencode($search_term) ?>&action=<?= urlencode($filter_action) ?>&resource=<?= urlencode($filter_resource) ?>&user=<?= urlencode($filter_user) ?>&date_from=<?= urlencode($filter_date_from) ?>&date_to=<?= urlencode($filter_date_to) ?>&limit=<?= $limit_param ?>"
-                    class="px-3 py-2 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Next</a>
+                    class="px-3 py-2 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Next</a>
             <?php endif; ?>
         </div>
     <?php endif; ?>

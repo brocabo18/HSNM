@@ -4,6 +4,7 @@ requireLogin();
 
 $success_msg = $error_msg = '';
 $is_ajax = isset($_GET['ajax']);
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
 
 // Excel Export (.xlsx with Building/Floor dropdowns)
 if (isset($_GET['export']) && $_GET['export'] === 'excel') {
@@ -1317,6 +1318,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $t_cnt = (int)($pdo->query("SELECT COUNT(*) FROM computers")->fetchColumn() ?: 0);
+    $a_cnt = (int)($pdo->query("SELECT COUNT(*) FROM computers WHERE status = 'Active' OR status IS NULL OR status = ''")->fetchColumn() ?: 0);
+    $m_cnt = (int)($pdo->query("SELECT COUNT(*) FROM computers WHERE status = 'Maintenance'")->fetchColumn() ?: 0);
+    $d_cnt = (int)($pdo->query("SELECT COUNT(DISTINCT department) FROM computers WHERE department IS NOT NULL AND department != ''")->fetchColumn() ?: 0);
+    $ip_cnt = (int)($pdo->query("SELECT COUNT(*) FROM computers WHERE ip_address IS NOT NULL AND ip_address != ''")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? trim(strip_tags($success_msg ?: 'Saved successfully.')) : trim(strip_tags($error_msg)),
+        'stats' => ['total' => $t_cnt, 'active' => $a_cnt, 'maint' => $m_cnt, 'depts' => $d_cnt, 'with_ip' => $ip_cnt],
+    ]);
+    exit;
+}
+
 // Check if AJAX request
 $is_ajax = isset($_GET['ajax']);
 
@@ -1563,112 +1580,127 @@ if (!$is_ajax) {
 ?>
 
 <?php if (!$is_ajax): ?>
-    <div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-        <header
-            class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col gap-3 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
-            <?php 
+    <div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
+        <div data-hsnm-refresh="comp-tabs" class="no-print">
+            <?php
             $active_comp_tab = 'main';
             require __DIR__ . '/../../includes/satellite_computer_tabs.php';
             ?>
-            <div class="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 w-full">
-                <div>
-                    <div class="flex items-center gap-2 mb-1">
-                        <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Computer Inventory</span>
-                    </div>
-                    <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Computer Inventory</h2>
-                    <p class="text-xs text-slate-400 mt-0.5">Manage hospital computer systems, hardware specifications, and peripherals.</p>
+        </div>
+        <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+            <div>
+                <div class="flex items-center gap-gutter-sm mb-1">
+                    <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Hospital Fleet</span>
                 </div>
-                <div class="no-print flex items-center gap-2 flex-wrap">
-                    <button onclick="toggleModal('addComputerModal')"
-                        class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[16px]">add</span> Add Computer
-                    </button>
-                    <button onclick="toggleModal('importModal')"
-                        class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[16px]">upload_file</span> Import CSV
-                    </button>
-                    <a href="?export=excel" id="exportExcelBtn"
-                        class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[16px]">table_view</span> Export Excel
-                    </a>
-                    <button onclick="exportSelected()"
-                        class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[16px]">download</span> Export CSV
-                    </button>
-                    <button onclick="printData()"
-                        class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm">
-                        <span class="material-symbols-outlined text-[16px]">print</span> Print
-                    </button>
-                </div>
+                <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Computer Inventory</h1>
+                <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Manage hospital computer systems, hardware specifications, software licenses, and peripherals.</p>
+            </div>
+            <div class="no-print flex flex-wrap items-center gap-gutter-sm">
+                <button type="button" onclick="toggleInlinePanel('addComputerPanel')"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                    <span class="material-symbols-outlined text-title-md">add</span>
+                    <span>Add Computer</span>
+                </button>
+                <button type="button" onclick="toggleInlinePanel('importComputerPanel')"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                    <span>Import CSV</span>
+                </button>
+                <a href="?export=excel" id="exportExcelBtn"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">table_chart</span>
+                    <span>Export Excel</span>
+                </a>
+                <button type="button" onclick="exportSelected()"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
+                    <span>Export CSV</span>
+                </button>
+                <button type="button" onclick="printData()"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md">print</span>
+                    <span>Print</span>
+                </button>
             </div>
         </header>
 
         <!-- Notification Alerts -->
         <?php if ($success_msg): ?>
-            <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sm">check_circle</span>
-                    <?= htmlspecialchars($success_msg) ?>
+            <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                    <span><?= $success_msg ?></span>
                 </div>
-                <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
+                <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
             </div>
         <?php endif; ?>
         <?php if ($error_msg): ?>
-            <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sm">error</span>
-                    <?= htmlspecialchars($error_msg) ?>
+            <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+                <div class="flex items-center gap-gutter-sm">
+                    <span class="material-symbols-outlined text-title-md">error</span>
+                    <span><?= htmlspecialchars($error_msg) ?></span>
                 </div>
-                <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
+                <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
             </div>
         <?php endif; ?>
 
-        <!-- Stats Cards Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Computers</span>
-                    <span class="material-symbols-outlined text-primary text-base">computer</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_computers) ?></p>
-                <span class="text-[10px] text-slate-400">Hospital inventory fleet</span>
+        <!-- AJAX Toast -->
+        <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+            <div class="flex items-center gap-gutter-sm min-w-0">
+                <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+                <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
             </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Active Units</span>
-                    <span class="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($active_comp_count) ?></p>
-                <span class="text-[10px] text-slate-400">Operational in production</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Maintenance</span>
-                    <span class="material-symbols-outlined text-amber-500 text-base">build</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($maint_comp_count) ?></p>
-                <span class="text-[10px] text-slate-400">Under repair / check</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Locations</span>
-                    <span class="material-symbols-outlined text-purple-500 text-base">location_on</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format(count($departments)) ?></p>
-                <span class="text-[10px] text-slate-400">Covered departments</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">IP Configured</span>
-                    <span class="material-symbols-outlined text-blue-500 text-base">lan</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-blue-400"><?= number_format($with_ip_comp_count) ?></p>
-                <span class="text-[10px] text-slate-400">Network mapped</span>
-            </div>
+            <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
 
+        <!-- Stats Cards Grid -->
+        <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total Computers</span>
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">computer</span>
+                </div>
+                <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_computers) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Hospital inventory fleet</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Active Units</span>
+                    <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                </div>
+                <span data-kpi="active" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($active_comp_count) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Operational in production</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Maintenance</span>
+                    <span class="material-symbols-outlined text-title-md text-amber-500">build</span>
+                </div>
+                <span data-kpi="maint" class="font-headline text-headline-md tabular-nums text-amber-500"><?= number_format($maint_comp_count) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Under repair / check</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Locations</span>
+                    <span class="material-symbols-outlined text-title-md text-indigo-400">location_on</span>
+                </div>
+                <span data-kpi="depts" class="font-headline text-headline-md tabular-nums text-indigo-400"><?= number_format(count($departments)) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Covered departments</span>
+            </div>
+            <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+                <div class="flex items-center justify-between">
+                    <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">IP Configured</span>
+                    <span class="material-symbols-outlined text-title-md text-sky-500">lan</span>
+                </div>
+                <span data-kpi="with_ip" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($with_ip_comp_count) ?></span>
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Network mapped</span>
+            </div>
+        </section>
+
+        <?php $IS_OUTSOURCED = false; require __DIR__ . '/_main_comp_panels.php'; ?>
+
         <!-- Control Bar -->
-        <div class="no-print mb-6" id="search-controls">
+        <div class="no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md" id="search-controls">
             <form method="GET" class="flex flex-col gap-2">
                 <!-- Row 1: Sort + Pagination -->
                 <div class="flex items-center gap-2 flex-wrap justify-end">
@@ -1842,12 +1874,12 @@ if (!$is_ajax) {
     <?php endif; // End non-AJAX header ?>
 
     <!-- Data Table -->
-    <div id="computer-table-container"
-        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm transition-opacity duration-200">
+    <div id="computer-table-container" data-hsnm-refresh="table"
+        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden transition-opacity duration-200">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
                         <th
                             class="sticky-col-1 no-print px-2 py-1 w-8 text-center text-slate-500 bg-white dark:bg-[#1a2130] z-20">
                             <input type="checkbox" onclick="toggleAll(this)"
@@ -1966,20 +1998,23 @@ if (!$is_ajax) {
                                         <span class="text-slate-400 text-[10px]">—</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="px-2 py-1 text-right flex items-center justify-end gap-1 whitespace-nowrap">
-                                    <button
-                                        onclick='openEditModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>)'
-                                        class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg">
-                                        <span class="material-symbols-outlined text-[18px]">edit</span>
-                                    </button>
-                                    <form method="POST" onsubmit="return confirm('Delete this computer?');">
-                                        <?= getCsrfInput() ?>
-                                        <input type="hidden" name="action" value="delete_computer">
-                                        <input type="hidden" name="id" value="<?= $item['id'] ?>">
-                                        <button class="p-1 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg">
-                                            <span class="material-symbols-outlined text-[18px]">delete</span>
+                                <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                        <button type="button"
+                                            onclick='openEditModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>)'
+                                            title="Edit computer"
+                                            class="p-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer">
+                                            <span class="material-symbols-outlined text-title-sm">edit</span>
                                         </button>
-                                    </form>
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Move computer <?= htmlspecialchars($item['control_number'] ?: ('#' . $item['id']), ENT_QUOTES) ?> to Trash?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                            <?= getCsrfInput() ?>
+                                            <input type="hidden" name="action" value="delete_computer">
+                                            <input type="hidden" name="id" value="<?= $item['id'] ?>">
+                                            <button type="submit" title="Delete computer" class="p-1 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer">
+                                                <span class="material-symbols-outlined text-title-sm">delete</span>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -2071,532 +2106,10 @@ if (!$is_ajax) {
     exit; // Stop further output
 ?>
 <?php else: ?>
-    </div> <!-- End computer-table-container wrapper -->
     </div> <!-- End main container -->
 <?php endif; ?>
 
-<!-- Import CSV / XLSX Modal -->
-<div id="importModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-black/60 backdrop-blur-sm" onclick="toggleModal('importModal')"></div>
-        <div class="relative bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-slate-200 dark:border-[#232b3d]">
-            <div class="flex items-center justify-between border-b border-slate-200 dark:border-[#232b3d] pb-3 mb-4">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span class="material-symbols-outlined text-amber-600">upload_file</span> Import Computers
-                </h3>
-                <button type="button" onclick="toggleModal('importModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-
-            <form method="POST" enctype="multipart/form-data" class="space-y-4">
-                <?= getCsrfInput() ?>
-
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Select File <span class="normal-case font-normal text-slate-400">(.xlsx or .csv)</span></label>
-                    <input type="file" name="csv_file" accept=".csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" required
-                        class="w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500/10 file:text-amber-600 hover:file:bg-amber-500/20 file:cursor-pointer border border-slate-200 dark:border-[#232b3d] rounded-xl p-2 bg-slate-50 dark:bg-[#101622]">
-                </div>
-
-                <div class="p-3 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                    <p class="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-[16px] text-amber-500">info</span> Supported Formats:
-                    </p>
-                    <p>&bull; <span class="font-semibold text-slate-700 dark:text-slate-300">.xlsx</span> — Excel template with built-in dropdown lists <span class="text-emerald-500 font-bold">(recommended)</span></p>
-                    <p>&bull; <span class="font-semibold text-slate-700 dark:text-slate-300">.csv</span> — Standard 35-column format or legacy format.</p>
-                    <p>&bull; Existing records matching Control Number will be updated automatically.</p>
-                    <p>&bull; IP &amp; MAC addresses auto-register in the IP Module.</p>
-                    <div class="pt-2 border-t border-slate-200 dark:border-[#232b3d] mt-2 flex flex-col gap-1.5">
-                        <a href="?download_template=csv" class="inline-flex items-center gap-1.5 font-bold text-emerald-500 hover:text-emerald-400 hover:underline">
-                            <span class="material-symbols-outlined text-[15px]">download</span> Download Import Template (.xlsx)
-                        </a>
-                        <div class="text-[10px] text-slate-400 dark:text-slate-500 pl-6 leading-5">
-                            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col A: <strong>Building</strong> dropdown</span>&nbsp;&nbsp;
-                            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col B: <strong>Floor</strong> dropdown</span><br>
-                            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col AE: <strong>Endpoint Secure</strong> (Y/N)</span>&nbsp;&nbsp;
-                            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col AF: <strong>Firewall</strong> (Y/N)</span><br>
-                            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[11px] text-amber-400">arrow_drop_down_circle</span> Col AJ: <strong>Status</strong> (Working/Maintenance/Transferred/Condemned)</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-                    <button type="button" onclick="toggleModal('importModal')" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d] transition-colors">Cancel</button>
-                    <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 flex items-center gap-1.5 shadow-sm transition-colors">
-                        <span class="material-symbols-outlined text-[16px]">upload</span> Upload &amp; Import
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Add Computer Modal -->
-<div id="addComputerModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('addComputerModal')"></div>
-        <div class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-6xl w-full p-4 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <div class="flex items-center justify-between mb-6 sticky top-0 bg-white dark:bg-[#1a2130] pb-3 border-b border-slate-200 dark:border-[#232b3d] z-10">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span class="material-symbols-outlined text-primary">computer</span> Add New Computer
-                </h3>
-                <button type="button" onclick="toggleModal('addComputerModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
-            </div>
-            <form method="POST" id="addComputerForm" onsubmit="return validateControlNumberSubmit('add')" class="space-y-5">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="add_computer">
-
-                <!-- General Information -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">General Information</p>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Building</label>
-                            <select name="building" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">Select Building</option>
-                                <option>ACIS</option><option>Bayanihan</option><option>Bio Safety</option><option>Capiz</option>
-                                <option>Dietary</option><option>Frontline</option><option>HOPSS</option><option>Isolation</option>
-                                <option>Lingap Baga</option><option>Medicine</option><option>OB-Gyne/Pedia</option><option>OPD</option>
-                                <option>Orthopaedics</option><option>Surgery</option><option>Trauma</option><option>Wellness</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Floor</label>
-                            <select name="floor" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">Select Floor</option>
-                                <option>GF</option><option>2F</option><option>3F</option><option>4F</option><option>5F</option><option>6F</option><option>7F</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Department / Section</label>
-                            <input type="text" name="department" placeholder="e.g. Nursing Station" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">End User</label>
-                            <input type="text" name="end_user" placeholder="Full name" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">MR / PAR #</label>
-                            <input type="text" name="mr_par" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Control Number <span class="text-red-500">*</span></label>
-                            <!-- Prefix picker: dynamically loaded from built-in defaults + DB + custom settings -->
-                            <select id="ctrl_prefix_pick" onchange="onPrefixSelected(this.value)"
-                                class="w-full mb-1 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">— Pick a prefix (auto-fills next #) —</option>
-                                <?php foreach (getControlNumberPrefixes($pdo) as $pfx): ?>
-                                    <option value="<?= htmlspecialchars($pfx) ?>"><?= htmlspecialchars($pfx) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                            <div class="flex gap-1">
-                                <input type="text" name="control_number" id="add_control_number" required placeholder="e.g. JBL-IHO-PC036"
-                                    class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary uppercase"
-                                    oninput="onControlNumberInput(this, 'add')"
-                                    onblur="autoDetectOnBlur(this)">
-                                <button type="button" onclick="autoDetectControlNumber()" title="Auto-detect next control number"
-                                    class="flex-shrink-0 px-2 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 transition-colors">
-                                    <span class="material-symbols-outlined text-[16px]">auto_fix_high</span>
-                                </button>
-                            </div>
-                            <p id="ctrl_num_hint" class="text-[10px] text-slate-400 mt-0.5 hidden"></p>
-                            <div id="ctrl_new_prefix_bar" class="hidden mt-1.5 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-600 dark:text-amber-400">
-                                <span id="ctrl_new_prefix_label" class="font-medium truncate"></span>
-                                <button type="button" id="ctrl_add_prefix_btn" onclick="addDetectedPrefixToList()"
-                                    class="flex-shrink-0 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] transition-colors">
-                                    + Add to List
-                                </button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status</label>
-                            <select name="status" id="add_status" onchange="handleAddStatusChange(this.value)" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="Working">Working</option><option value="Maintenance">Maintenance</option><option value="Transferred">Transferred</option><option value="Condemned">Condemned</option>
-                            </select>
-                            <input type="hidden" name="transferred_to" id="add_transferred_to" value="">
-                            <span id="add_transferred_to_display" class="hidden text-xs text-amber-500 font-bold mt-1 block"></span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- System Unit -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">System Unit</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">System Unit</label><input type="text" name="system_unit" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">System Unit S/N</label><input type="text" name="system_unit_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                    </div>
-                </div>
-
-                <!-- Core Hardware Specs -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Core Hardware Specifications</p>
-                    <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                        <div class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3">
-                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Processor</label>
-                            <input type="text" name="processor" placeholder="e.g. Intel i5-12400" class="w-full bg-transparent border-b border-slate-300 dark:border-[#232b3d] text-sm font-bold text-slate-800 dark:text-white focus:ring-0 focus:border-primary pb-1 outline-none">
-                        </div>
-                        <div class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3">
-                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Memory (RAM)</label>
-                            <input type="text" name="memory" placeholder="e.g. 8GB DDR4" class="w-full bg-transparent border-b border-slate-300 dark:border-[#232b3d] text-sm font-bold text-slate-800 dark:text-white focus:ring-0 focus:border-primary pb-1 outline-none">
-                        </div>
-                        <div class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3">
-                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Storage</label>
-                            <input type="text" name="storage" placeholder="e.g. 256GB SSD" class="w-full bg-transparent border-b border-slate-300 dark:border-[#232b3d] text-sm font-bold text-slate-800 dark:text-white focus:ring-0 focus:border-primary pb-1 outline-none">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Peripherals -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Peripheral Components</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Monitor</label><input type="text" name="monitor" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Monitor S/N</label><input type="text" name="monitor_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Mouse</label><input type="text" name="mouse" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Mouse S/N</label><input type="text" name="mouse_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Keyboard</label><input type="text" name="keyboard" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Keyboard S/N</label><input type="text" name="keyboard_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Printer</label>
-                            <div class="multi-select-dropdown" id="add-printer-dropdown">
-                                <div class="multi-select-trigger" onclick="toggleMultiSelect('add-printer-dropdown')"><span class="multi-select-label">-- Select Printer(s) --</span><span class="material-symbols-outlined multi-select-arrow">expand_more</span></div>
-                                <div class="multi-select-panel"><?php foreach ($printer_options as $opt): ?><label class="multi-select-option"><input type="checkbox" name="printer[]" value="<?= htmlspecialchars($opt) ?>"><span><?= htmlspecialchars($opt) ?></span></label><?php endforeach; ?></div>
-                            </div>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Printer S/N</label><input type="text" name="printer_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Scanner</label>
-                            <div class="multi-select-dropdown" id="add-scanner-dropdown">
-                                <div class="multi-select-trigger" onclick="toggleMultiSelect('add-scanner-dropdown')"><span class="multi-select-label">-- Select Scanner(s) --</span><span class="material-symbols-outlined multi-select-arrow">expand_more</span></div>
-                                <div class="multi-select-panel"><?php foreach ($scanner_options as $opt): ?><label class="multi-select-option"><input type="checkbox" name="scanner[]" value="<?= htmlspecialchars($opt) ?>"><span><?= htmlspecialchars($opt) ?></span></label><?php endforeach; ?></div>
-                            </div>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Scanner S/N</label><input type="text" name="scanner_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">AVR / UPS</label>
-                            <div class="multi-select-dropdown" id="add-avr-dropdown">
-                                <div class="multi-select-trigger" onclick="toggleMultiSelect('add-avr-dropdown')"><span class="multi-select-label">-- Select AVR/UPS --</span><span class="material-symbols-outlined multi-select-arrow">expand_more</span></div>
-                                <div class="multi-select-panel"><?php foreach ($avr_ups_options as $opt): ?><label class="multi-select-option"><input type="checkbox" name="avr_ups[]" value="<?= htmlspecialchars($opt) ?>"><span><?= htmlspecialchars($opt) ?></span></label><?php endforeach; ?></div>
-                            </div>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">AVR/UPS S/N</label><input type="text" name="avr_ups_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                    </div>
-                </div>
-
-                <!-- System & Software -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">System &amp; Software</p>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Operating System</label>
-                            <select name="os" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select OS --</option>
-                                <option>WINDOWS 11 HOME SINGLE LANGUAGE</option><option>WINDOWS 11 PROFESSIONAL</option>
-                                <option>WINDOWS 10 HOME SINGLE LANGUAGE</option><option>WINDOWS 10 PROFESSIONAL</option>
-                                <option>WINDOWS 10 ENTERPRISE</option><option>WINDOWS 10 EDUCATION</option>
-                                <option>WINDOWS 7 ULTIMATE</option><option>WINDOWS 7 PROFESSIONAL</option>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">OS Product Key</label><input type="text" name="os_product_key" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">OS License</label>
-                            <select name="license" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary"><option value="N">No</option><option value="Y">Yes</option></select>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Microsoft Office</label>
-                            <select name="microsoft_office" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select Microsoft Office --</option>
-                                <option>MICROSOFT 365</option><option>PROFESSIONAL PLUS 2024</option><option>LTSC 2024</option>
-                                <option>HOME &amp; STUDENT 2024</option><option>HOME BUSINESS 2024</option><option>HOME 2024</option><option>STANDARD 2024</option>
-                                <option>PROFESSIONAL PLUS 2021</option><option>LTSC 2021</option><option>HOME &amp; STUDENT 2021</option>
-                                <option>HOME BUSINESS 2021</option><option>STANDARD 2021</option><option>PROFESSIONAL PLUS 2019</option>
-                                <option>LTSC 2019</option><option>HOME &amp; STUDENT 2019</option><option>HOME BUSINESS 2019</option>
-                                <option>STANDARD 2019</option><option>PROFESSIONAL PLUS 2016</option><option>LTSC 2016</option>
-                                <option>HOME &amp; STUDENT 2016</option><option>HOME BUSINESS 2016</option><option>STANDARD 2016</option>
-                                <option>PROFESSIONAL PLUS 2013</option><option>MONDO 2016</option><option>WPS</option>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">MS Office Email</label><input type="email" name="ms_office_email" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                    </div>
-                </div>
-
-                <!-- Network & Security -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Network &amp; Security</p>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">IP Address</label><input type="text" name="ip_address" placeholder="192.163.x.x" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">MAC Address</label><input type="text" name="mac_address" placeholder="00-1A-2B-3C-4D-5E" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Endpoint Secure <span class="text-red-500">*</span></label><select name="endpoint_secure" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary"><option value="">-- Select Yes/No --</option><option value="Y">Yes</option><option value="N">No</option></select></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Firewall <span class="text-red-500">*</span></label><select name="firewall" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary"><option value="">-- Select Yes/No --</option><option value="Y">Yes</option><option value="N">No</option></select></div>
-                    </div>
-                </div>
-
-                <!-- Personnel & Remarks -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Personnel &amp; Remarks</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Checked By <span class="text-red-500">*</span></label>
-                            <select name="checked_by" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select --</option><?php foreach ($staff_users as $u): ?><option value="<?= htmlspecialchars($u) ?>"><?= htmlspecialchars($u) ?></option><?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Encoded By <span class="text-red-500">*</span></label>
-                            <select name="encoded_by" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select --</option><?php foreach ($staff_users as $u): ?><option value="<?= htmlspecialchars($u) ?>"><?= htmlspecialchars($u) ?></option><?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Date</label><input type="date" name="remarks_date" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Remarks</label><textarea name="remarks" rows="2" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary resize-none"></textarea></div>
-                    </div>
-                </div>
-
-                <!-- Supervisor Confirmation -->
-                <div class="border border-amber-400/40 bg-amber-50 dark:bg-amber-900/10 rounded-xl p-4">
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400 mb-3 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-[15px]">verified_user</span>
-                        Supervisor Confirmation <span class="text-red-500">*</span>
-                    </p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Confirmed by Supervisor <span class="text-red-500">*</span></label>
-                            <select name="confirmed_by_supervisor" id="add_confirmed_by_supervisor" required
-                                class="w-full bg-white dark:bg-[#101622] border border-amber-300 dark:border-amber-700/50 text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-amber-400">
-                                <option value="">-- Select Supervisor --</option>
-                                <?php foreach ($supervisor_users as $u): ?>
-                                    <option value="<?= htmlspecialchars($u) ?>"><?= htmlspecialchars($u) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="flex items-end">
-                            <label class="flex items-start gap-2 cursor-pointer">
-                                <input type="checkbox" name="supervisor_approved" id="add_supervisor_approved" value="1" required
-                                    class="mt-1 h-4 w-4 rounded border-amber-400 text-amber-500 focus:ring-amber-400">
-                                <span class="text-xs text-slate-600 dark:text-slate-300">
-                                    I confirm that the supervisor has reviewed and approved the addition of this computer to the inventory. <span class="text-red-500">*</span>
-                                </span>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
-                    <button type="button" onclick="toggleModal('addComputerModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl hover:bg-primary/90 flex items-center gap-1.5">
-                        <span class="material-symbols-outlined text-[16px]">save</span> Save Computer
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Edit Computer Modal -->
-<div id="editComputerModal" class="hidden fixed inset-0 z-50 overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('editComputerModal')"></div>
-        <div class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-6xl w-full p-4 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
-            <div class="flex items-center justify-between mb-6 sticky top-0 bg-white dark:bg-[#1a2130] pb-3 border-b border-slate-200 dark:border-[#232b3d] z-10">
-                <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span class="material-symbols-outlined text-primary">edit</span> Edit Computer
-                </h3>
-                <button type="button" onclick="toggleModal('editComputerModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
-            </div>
-            <form method="POST" id="editComputerForm" onsubmit="return validateControlNumberSubmit('edit')" class="space-y-5">
-                <?= getCsrfInput() ?>
-                <input type="hidden" name="action" value="edit_computer">
-                <input type="hidden" name="id" id="edit_id">
-
-                <!-- General Information -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">General Information</p>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Building</label>
-                            <select name="building" id="edit_building" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">Select Building</option>
-                                <option>ACIS</option><option>Bayanihan</option><option>Bio Safety</option><option>Capiz</option>
-                                <option>Dietary</option><option>Frontline</option><option>HOPSS</option><option>Isolation</option>
-                                <option>Lingap Baga</option><option>Medicine</option><option>OB-Gyne/Pedia</option><option>OPD</option>
-                                <option>Orthopaedics</option><option>Surgery</option><option>Trauma</option><option>Wellness</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Floor</label>
-                            <select name="floor" id="edit_floor" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">Select Floor</option>
-                                <option>GF</option><option>2F</option><option>3F</option><option>4F</option><option>5F</option><option>6F</option><option>7F</option>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Department / Section</label><input type="text" name="department" id="edit_department" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">End User</label><input type="text" name="end_user" id="edit_end_user" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">MR / PAR #</label><input type="text" name="mr_par" id="edit_mr_par" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Control Number <span class="text-red-500">*</span></label>
-                            <input type="text" name="control_number" id="edit_control_number" required
-                                oninput="onControlNumberInput(this, 'edit')"
-                                onblur="checkControlNumberLive(this.value, 'edit')"
-                                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary uppercase">
-                            <p id="edit_ctrl_num_hint" class="text-[10px] text-slate-400 mt-0.5 hidden"></p>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status</label>
-                            <select name="status" id="edit_status" onchange="handleEditStatusChange(this.value)" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="Working">Working</option><option value="Maintenance">Maintenance</option><option value="Transferred">Transferred</option><option value="Condemned">Condemned</option>
-                            </select>
-                            <input type="hidden" name="transferred_to" id="edit_transferred_to" value="">
-                            <span id="edit_transferred_to_display" class="hidden text-xs text-amber-500 font-bold mt-1 block"></span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- System Unit -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">System Unit</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">System Unit</label><input type="text" name="system_unit" id="edit_system_unit" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">System Unit S/N</label><input type="text" name="system_unit_sn" id="edit_system_unit_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                    </div>
-                </div>
-
-                <!-- Core Hardware Specs -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Core Hardware Specifications</p>
-                    <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                        <div class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3">
-                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Processor</label>
-                            <input type="text" name="processor" id="edit_processor" class="w-full bg-transparent border-b border-slate-300 dark:border-[#232b3d] text-sm font-bold text-slate-800 dark:text-white focus:ring-0 focus:border-primary pb-1 outline-none">
-                        </div>
-                        <div class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3">
-                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Memory (RAM)</label>
-                            <input type="text" name="memory" id="edit_memory" class="w-full bg-transparent border-b border-slate-300 dark:border-[#232b3d] text-sm font-bold text-slate-800 dark:text-white focus:ring-0 focus:border-primary pb-1 outline-none">
-                        </div>
-                        <div class="bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl p-3">
-                            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2">Storage</label>
-                            <input type="text" name="storage" id="edit_storage" class="w-full bg-transparent border-b border-slate-300 dark:border-[#232b3d] text-sm font-bold text-slate-800 dark:text-white focus:ring-0 focus:border-primary pb-1 outline-none">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Peripherals -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Peripheral Components</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Monitor</label><input type="text" name="monitor" id="edit_monitor" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Monitor S/N</label><input type="text" name="monitor_sn" id="edit_monitor_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Mouse</label><input type="text" name="mouse" id="edit_mouse" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Mouse S/N</label><input type="text" name="mouse_sn" id="edit_mouse_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Keyboard</label><input type="text" name="keyboard" id="edit_keyboard" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Keyboard S/N</label><input type="text" name="keyboard_sn" id="edit_keyboard_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Printer</label>
-                            <div class="multi-select-dropdown" id="edit-printer-dropdown">
-                                <div class="multi-select-trigger" onclick="toggleMultiSelect('edit-printer-dropdown')"><span class="multi-select-label">-- Select Printer(s) --</span><span class="material-symbols-outlined multi-select-arrow">expand_more</span></div>
-                                <div class="multi-select-panel"><?php foreach ($printer_options as $opt): ?><label class="multi-select-option"><input type="checkbox" name="printer[]" value="<?= htmlspecialchars($opt) ?>"><span><?= htmlspecialchars($opt) ?></span></label><?php endforeach; ?></div>
-                            </div>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Printer S/N</label><input type="text" name="printer_sn" id="edit_printer_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Scanner</label>
-                            <div class="multi-select-dropdown" id="edit-scanner-dropdown">
-                                <div class="multi-select-trigger" onclick="toggleMultiSelect('edit-scanner-dropdown')"><span class="multi-select-label">-- Select Scanner(s) --</span><span class="material-symbols-outlined multi-select-arrow">expand_more</span></div>
-                                <div class="multi-select-panel"><?php foreach ($scanner_options as $opt): ?><label class="multi-select-option"><input type="checkbox" name="scanner[]" value="<?= htmlspecialchars($opt) ?>"><span><?= htmlspecialchars($opt) ?></span></label><?php endforeach; ?></div>
-                            </div>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Scanner S/N</label><input type="text" name="scanner_sn" id="edit_scanner_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">AVR / UPS</label>
-                            <div class="multi-select-dropdown" id="edit-avr-dropdown">
-                                <div class="multi-select-trigger" onclick="toggleMultiSelect('edit-avr-dropdown')"><span class="multi-select-label">-- Select AVR/UPS --</span><span class="material-symbols-outlined multi-select-arrow">expand_more</span></div>
-                                <div class="multi-select-panel"><?php foreach ($avr_ups_options as $opt): ?><label class="multi-select-option"><input type="checkbox" name="avr_ups[]" value="<?= htmlspecialchars($opt) ?>"><span><?= htmlspecialchars($opt) ?></span></label><?php endforeach; ?></div>
-                            </div>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">AVR/UPS S/N</label><input type="text" name="avr_ups_sn" id="edit_avr_ups_sn" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                    </div>
-                </div>
-
-                <!-- System & Software -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">System &amp; Software</p>
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Operating System</label>
-                            <select name="os" id="edit_os" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select OS --</option>
-                                <option>WINDOWS 11 HOME SINGLE LANGUAGE</option><option>WINDOWS 11 PROFESSIONAL</option>
-                                <option>WINDOWS 10 HOME SINGLE LANGUAGE</option><option>WINDOWS 10 PROFESSIONAL</option>
-                                <option>WINDOWS 10 ENTERPRISE</option><option>WINDOWS 10 EDUCATION</option>
-                                <option>WINDOWS 7 ULTIMATE</option><option>WINDOWS 7 PROFESSIONAL</option>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">OS Product Key</label><input type="text" name="os_product_key" id="edit_os_product_key" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">OS License</label>
-                            <select name="license" id="edit_license" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary"><option value="N">No</option><option value="Y">Yes</option></select>
-                        </div>
-                        <div class="md:col-span-2">
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Microsoft Office</label>
-                            <select name="microsoft_office" id="edit_microsoft_office" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select Microsoft Office --</option>
-                                <option>MICROSOFT 365</option><option>PROFESSIONAL PLUS 2024</option><option>LTSC 2024</option>
-                                <option>HOME &amp; STUDENT 2024</option><option>HOME BUSINESS 2024</option><option>HOME 2024</option><option>STANDARD 2024</option>
-                                <option>PROFESSIONAL PLUS 2021</option><option>LTSC 2021</option><option>HOME &amp; STUDENT 2021</option>
-                                <option>HOME BUSINESS 2021</option><option>STANDARD 2021</option><option>PROFESSIONAL PLUS 2019</option>
-                                <option>LTSC 2019</option><option>HOME &amp; STUDENT 2019</option><option>HOME BUSINESS 2019</option>
-                                <option>STANDARD 2019</option><option>PROFESSIONAL PLUS 2016</option><option>LTSC 2016</option>
-                                <option>HOME &amp; STUDENT 2016</option><option>HOME BUSINESS 2016</option><option>STANDARD 2016</option>
-                                <option>PROFESSIONAL PLUS 2013</option><option>MONDO 2016</option><option>WPS</option>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">MS Office Email</label><input type="email" name="ms_office_email" id="edit_ms_office_email" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                    </div>
-                </div>
-
-                <!-- Network & Security -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Network &amp; Security</p>
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">IP Address</label><input type="text" name="ip_address" id="edit_ip_address" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">MAC Address</label><input type="text" name="mac_address" id="edit_mac_address" placeholder="00-1A-2B-3C-4D-5E" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Endpoint Secure <span class="text-red-500">*</span></label><select name="endpoint_secure" id="edit_endpoint_secure" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary"><option value="">-- Select Yes/No --</option><option value="Y">Yes</option><option value="N">No</option></select></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Firewall <span class="text-red-500">*</span></label><select name="firewall" id="edit_firewall" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary"><option value="">-- Select Yes/No --</option><option value="Y">Yes</option><option value="N">No</option></select></div>
-                    </div>
-                </div>
-
-                <!-- Personnel & Remarks -->
-                <div>
-                    <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-200 dark:border-[#232b3d] pb-2 mb-4">Personnel &amp; Remarks</p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Checked By <span class="text-red-500">*</span></label>
-                            <select name="checked_by" id="edit_checked_by" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select --</option><?php foreach ($staff_users as $u): ?><option value="<?= htmlspecialchars($u) ?>"><?= htmlspecialchars($u) ?></option><?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Encoded By <span class="text-red-500">*</span></label>
-                            <select name="encoded_by" id="edit_encoded_by" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
-                                <option value="">-- Select --</option><?php foreach ($staff_users as $u): ?><option value="<?= htmlspecialchars($u) ?>"><?= htmlspecialchars($u) ?></option><?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Date</label><input type="date" name="remarks_date" id="edit_remarks_date" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Remarks</label><textarea name="remarks" id="edit_remarks" rows="2" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary resize-none"></textarea></div>
-                    </div>
-                </div>
-
-                <div class="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-[#232b3d]">
-                    <button type="button" onclick="toggleModal('editComputerModal')" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d]">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl hover:bg-primary/90">Update Computer</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <script>
-
     // ── Auto-detect Control Number, Duplicate Check & Dynamic Prefix List ────
     let pendingNewPrefix = null;
     let ctrlCheckTimers = { add: null, edit: null };
@@ -2609,6 +2122,7 @@ if (!$is_ajax) {
             hintEl.classList.add('hidden');
             delete inputEl.dataset.isDuplicate;
             delete inputEl.dataset.dupMessage;
+            inputEl.setCustomValidity('');
             return;
         }
         if (state === 'dup') {
@@ -2616,9 +2130,11 @@ if (!$is_ajax) {
             inputEl.classList.add('border-red-500', 'focus:ring-red-500');
             inputEl.dataset.isDuplicate = '1';
             inputEl.dataset.dupMessage = text;
+            inputEl.setCustomValidity(text);
         } else {
             delete inputEl.dataset.isDuplicate;
             delete inputEl.dataset.dupMessage;
+            inputEl.setCustomValidity('');
             if (state === 'ok') {
                 hintEl.classList.add('text-emerald-500');
             } else if (state === 'warn') {
@@ -2899,71 +2415,42 @@ if (!$is_ajax) {
         document.getElementById('edit_remarks').value = item.remarks || '';
         document.getElementById('edit_remarks_date').value = item.remarks_date ? item.remarks_date.substring(0, 10) : '';
         // Status & transferred_to
-        document.getElementById('edit_status').value = item.status || 'Working';
-        document.getElementById('edit_transferred_to').value = item.transferred_to || '';
-        const dispEl = document.getElementById('edit_transferred_to_display');
-        if (item.status === 'Transferred' && item.transferred_to) {
-            dispEl.textContent = '→ Transferred to: ' + item.transferred_to;
-            dispEl.classList.remove('hidden');
-        } else {
-            dispEl.textContent = '';
-            dispEl.classList.add('hidden');
+        const stVal = item.status || 'Working';
+        document.getElementById('edit_status').value = stVal;
+        const editWrap = document.getElementById('edit_transfer_dest_wrap');
+        const editSel = document.getElementById('edit_transferred_to');
+        if (editSel) editSel.value = item.transferred_to || '';
+        if (editWrap) {
+            const isTrans = (stVal === 'Transferred');
+            editWrap.classList.toggle('hidden', !isTrans);
+            if (editSel) editSel.required = isTrans;
         }
-        toggleModal('editComputerModal');
-    }
-
-    // ── Transfer Destination Dialog ──────────────────────────────────────────
-    function showTransferDialog(mode) {
-        // mode = 'add' or 'edit'
-        document.getElementById('transferDialogMode').value = mode;
-        toggleModal('transferDialog');
-    }
-
-    function confirmTransfer() {
-        const dest = document.getElementById('transfer_dest_select').value;
-        if (!dest) { alert('Please select a destination facility.'); return; }
-        const mode = document.getElementById('transferDialogMode').value;
-        if (mode === 'add') {
-            document.getElementById('add_transferred_to').value = dest;
-            document.getElementById('add_status').value = 'Transferred';
-            const dispEl = document.getElementById('add_transferred_to_display');
-            if (dispEl) {
-                dispEl.textContent = '→ Transferred to: ' + dest;
-                dispEl.classList.remove('hidden');
-            }
-        } else {
-            document.getElementById('edit_transferred_to').value = dest;
-            document.getElementById('edit_status').value = 'Transferred';
-            const dispEl = document.getElementById('edit_transferred_to_display');
-            if (dispEl) {
-                dispEl.textContent = '→ Transferred to: ' + dest;
-                dispEl.classList.remove('hidden');
-            }
+        const compBadge = document.getElementById('editCompBadge');
+        if (compBadge) compBadge.textContent = item.control_number || ('ID #' + item.id);
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('editComputerPanel', true, { focusSelector: '#edit_department', resetDirtyFromCurrent: true });
         }
-        toggleModal('transferDialog');
     }
 
     function handleAddStatusChange(val) {
-        if (val === 'Transferred') {
-            showTransferDialog('add');
-        } else {
-            document.getElementById('add_transferred_to').value = '';
-            const dispEl = document.getElementById('add_transferred_to_display');
-            if (dispEl) {
-                dispEl.textContent = '';
-                dispEl.classList.add('hidden');
-            }
+        const wrap = document.getElementById('add_transfer_dest_wrap');
+        const sel = document.getElementById('add_transferred_to');
+        const isTrans = (val === 'Transferred');
+        if (wrap) wrap.classList.toggle('hidden', !isTrans);
+        if (sel) {
+            sel.required = isTrans;
+            if (!isTrans) sel.value = '';
         }
     }
 
     function handleEditStatusChange(val) {
-        if (val === 'Transferred') {
-            showTransferDialog('edit');
-        } else {
-            document.getElementById('edit_transferred_to').value = '';
-            const dispEl = document.getElementById('edit_transferred_to_display');
-            dispEl.textContent = '';
-            dispEl.classList.add('hidden');
+        const wrap = document.getElementById('edit_transfer_dest_wrap');
+        const sel = document.getElementById('edit_transferred_to');
+        const isTrans = (val === 'Transferred');
+        if (wrap) wrap.classList.toggle('hidden', !isTrans);
+        if (sel) {
+            sel.required = isTrans;
+            if (!isTrans) sel.value = '';
         }
     }
 
@@ -3410,20 +2897,20 @@ if (!$is_ajax) {
         align-items: center;
         justify-content: space-between;
         width: 100%;
-        background: rgb(248 250 252);
-        border: 1px solid rgb(226 232 240);
-        color: rgb(15 23 42);
-        border-radius: 0.75rem;
-        padding: 0.625rem 1rem;
+        background: var(--bg-surface, #E7EEFD);
+        border: 1px solid var(--border-subtle, #BBCABF);
+        color: var(--text-main, #151C26);
+        border-radius: 8px;
+        padding: 0.5rem 0.875rem;
         cursor: pointer;
         user-select: none;
         font-size: 0.875rem;
-        min-height: 44px;
+        min-height: 38px;
     }
     html.dark .multi-select-trigger {
-        background: #101622;
-        border-color: #232b3d;
-        color: white;
+        background: var(--bg-surface, #19202A);
+        border-color: var(--border-subtle, #3C4A42);
+        color: var(--text-main, #DCE3F1);
     }
     .multi-select-label {
         flex: 1;
@@ -3447,18 +2934,18 @@ if (!$is_ajax) {
         top: calc(100% + 4px);
         left: 0;
         right: 0;
-        background: white;
-        border: 1px solid rgb(226 232 240);
-        border-radius: 0.75rem;
+        background: var(--bg-elevated, #EFF4FF);
+        border: 1px solid var(--border-subtle, #BBCABF);
+        border-radius: 8px;
         overflow-y: auto;
         max-height: 200px;
         z-index: 9999;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        box-shadow: 0 4px 20px rgba(0,0,0,0.18);
         padding: 4px 0;
     }
     html.dark .multi-select-panel {
-        background: #1a2130;
-        border-color: #232b3d;
+        background: var(--bg-elevated, #151C26);
+        border-color: var(--border-subtle, #3C4A42);
     }
     .multi-select-dropdown.open .multi-select-panel {
         display: block;
@@ -3495,72 +2982,5 @@ if (!$is_ajax) {
 
 
 
-
-/* Sticky Columns CSS for Module Tables */
-<style>
-    /* First column: Checkbox - sticky */
-    thead tr th:nth-child(1),
-    tbody tr td:nth-child(1) {
-        position: sticky !important;
-        left: 0;
-        z-index: 20;
-        background-color: white;
-    }
-
-    html.dark thead tr th:nth-child(1),
-    html.dark tbody tr td:nth-child(1) {
-        background-color: #1a2130;
-    }
-</style>
-
-<!-- Transfer Destination Dialog -->
-<div id="transferDialog" class="hidden fixed inset-0 z-[60] overflow-y-auto">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm"></div>
-        <div class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-sm w-full p-6 shadow-2xl">
-            <div class="flex items-center gap-3 mb-4">
-                <div class="p-2 bg-blue-500/10 rounded-lg text-blue-500">
-                    <span class="material-symbols-outlined">swap_horiz</span>
-                </div>
-                <h3 class="text-lg font-bold text-slate-900 dark:text-white">Transfer Computer</h3>
-            </div>
-            <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">Select the destination facility for this transfer:</p>
-            <input type="hidden" id="transferDialogMode" value="edit">
-            <select id="transfer_dest_select"
-                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5 mb-6">
-                <option value="">-- Select Destination --</option>
-                <option value="JASMC-ST">JASMC-ST (Sto. Tomas)</option>
-                <option value="JASMC-VT">JASMC-VT (Victoria Tarlac)</option>
-                <option value="DOH-JBL-CMC">DOH-JBL-CMC (Children's Medical Center)</option>
-            </select>
-            <div class="flex justify-end gap-3">
-                <button type="button" onclick="cancelTransferDialog()"
-                    class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white font-medium">Cancel</button>
-                <button type="button" onclick="confirmTransfer()"
-                    class="px-6 py-2 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-colors">
-                    <span class="material-symbols-outlined text-[16px] align-middle mr-1">check</span>Confirm Transfer
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-<script>
-function cancelTransferDialog() {
-    const mode = document.getElementById('transferDialogMode').value;
-    // Revert status back to Working if user cancels
-    if (mode === 'add') {
-        document.getElementById('add_status').value = 'Working';
-        document.getElementById('add_transferred_to').value = '';
-        const dispEl = document.getElementById('add_transferred_to_display');
-        if (dispEl) { dispEl.textContent = ''; dispEl.classList.add('hidden'); }
-    } else {
-        document.getElementById('edit_status').value = 'Working';
-        document.getElementById('edit_transferred_to').value = '';
-        const dispEl = document.getElementById('edit_transferred_to_display');
-        if (dispEl) { dispEl.textContent = ''; dispEl.classList.add('hidden'); }
-    }
-    toggleModal('transferDialog');
-}
-</script>
 
 <?php require_once '../../includes/footer.php'; ?>

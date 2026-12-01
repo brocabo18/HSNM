@@ -40,6 +40,7 @@ try {
 }
 
 // ── Handle Approve / Reject ───────────────────────────────────────────────────
+$isAjaxPost = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest' || !empty($_POST['ajax']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
         $error_msg = "Security validation failed. Please refresh and try again.";
@@ -165,6 +166,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
+
+    if ($isAjaxPost) {
+        header('Content-Type: application/json');
+        if ($error_msg) {
+            echo json_encode(['ok' => false, 'error' => strip_tags($error_msg)]);
+        } else {
+            echo json_encode(['ok' => true, 'message' => strip_tags($success_msg)]);
+        }
+        exit;
+    }
 }
 
 // ── Fetch pending records ─────────────────────────────────────────────────────
@@ -194,33 +205,31 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
 
     <!-- Page Header -->
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col gap-3 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
-        <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-3 w-full">
-            <div>
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Supervisor Approval</span>
-                    <?php if ($pending_count > 0): ?>
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-500/10 text-red-500 border border-red-500/20"><?= $pending_count ?> Pending</span>
-                    <?php endif; ?>
-                </div>
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Computer Approval Queue</h2>
-                <p class="text-xs text-slate-400 mt-0.5">Review and approve new computer additions submitted by staff.</p>
+    <header class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 pb-gutter-md">
+        <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-[11px] font-semibold tracking-wider uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">Supervisor Approval</span>
+                <?php if ($pending_count > 0): ?>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-light-error-container/60 dark:bg-dark-error-container/40 text-light-on-error-container dark:text-dark-error border border-light-error/25 dark:border-dark-error/25"><?= $pending_count ?> Pending</span>
+                <?php endif; ?>
             </div>
-            <!-- Filter tabs -->
-            <div class="flex items-center gap-2 flex-wrap">
-                <?php foreach (['Pending' => 'amber', 'Approved' => 'emerald', 'Rejected' => 'red', 'All' => 'slate'] as $s => $color): ?>
-                    <a href="?filter=<?= $s ?>"
-                       class="px-4 py-1.5 rounded-xl text-xs font-bold border transition-colors
-                              <?= $filter_status === $s
-                                  ? "bg-$color-500/20 text-$color-600 dark:text-$color-400 border-$color-400/40"
-                                  : 'bg-white dark:bg-[#1a2130] text-slate-500 border-slate-200 dark:border-[#232b3d] hover:border-slate-300' ?>">
-                        <?= $s ?>
-                    </a>
-                <?php endforeach; ?>
-            </div>
+            <h1 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background">Computer Approval Queue</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline">Review and approve new computer additions submitted by staff.</p>
+        </div>
+        <!-- Filter tabs -->
+        <div class="flex items-center gap-gutter-sm flex-wrap">
+            <?php foreach (['Pending', 'Approved', 'Rejected', 'All'] as $s): ?>
+                <a href="?filter=<?= $s ?>"
+                   class="px-3.5 py-2 rounded text-label-md border transition-colors
+                          <?= $filter_status === $s
+                              ? 'bg-light-primary-container text-light-on-primary-container border-light-primary-container font-semibold'
+                              : 'bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
+                    <?= $s ?>
+                </a>
+            <?php endforeach; ?>
         </div>
     </header>
 
@@ -233,50 +242,59 @@ require_once '../../includes/sidebar.php';
     <?php endif; ?>
     <?php if ($error_msg): ?>
         <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between">
-            <div class="flex items-center gap-2"><span class="material-symbols-outlined text-sm">error</span><?= htmlspecialchars($error_msg) ?></div>
+            <div class="flex items-center gap-2"><span class="material-symbols-outlined text-sm">error</span><?= $error_msg ?></div>
             <button onclick="this.parentElement.remove()"><span class="material-symbols-outlined text-sm">close</span></button>
         </div>
     <?php endif; ?>
 
+    <div id="ajax-toast" class="hidden rounded px-4 py-2.5 text-sm font-medium flex items-center justify-between gap-3 border"></div>
+
+    <div data-hsnm-refresh="approval-workspace" class="space-y-4">
     <?php if (empty($pending_list)): ?>
-        <div class="bg-white dark:bg-[#1a2130] rounded-2xl border border-slate-200 dark:border-[#232b3d] p-12 text-center">
-            <span class="material-symbols-outlined text-5xl text-slate-300 dark:text-slate-600">inbox</span>
-            <p class="text-slate-500 mt-3 font-semibold">No <?= strtolower($filter_status) ?> submissions.</p>
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md border border-light-outline-variant dark:border-dark-outline-variant p-12 text-center">
+            <span class="material-symbols-outlined text-5xl text-light-outline dark:text-dark-outline">inbox</span>
+            <p class="text-light-on-surface-variant dark:text-dark-on-surface-variant mt-3 font-medium">No <?= strtolower($filter_status) ?> submissions.</p>
         </div>
     <?php else: ?>
         <div class="space-y-4">
         <?php foreach ($pending_list as $pc): ?>
             <?php
-            $status_color = match($pc['approval_status']) {
-                'Approved' => 'emerald',
-                'Rejected' => 'red',
-                default    => 'amber',
+            $status_badge = match($pc['approval_status']) {
+                'Approved' => 'text-light-primary dark:text-dark-primary',
+                'Rejected' => 'text-light-error dark:text-dark-error',
+                default    => 'text-amber-600 dark:text-amber-400',
+            };
+            $status_dot = match($pc['approval_status']) {
+                'Approved' => 'bg-light-primary-container',
+                'Rejected' => 'bg-light-error dark:bg-dark-error',
+                default    => 'bg-amber-500',
             };
             ?>
-            <div class="bg-white dark:bg-[#1a2130] rounded-2xl border border-slate-200 dark:border-[#232b3d] shadow-sm overflow-hidden">
+            <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-md border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
                 <!-- Card Header -->
-                <div class="flex flex-col md:flex-row items-start md:items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-[#232b3d] gap-3">
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between px-5 py-3.5 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 gap-3">
                     <div class="flex items-center gap-3 flex-wrap">
-                        <span class="font-mono font-bold text-primary text-sm"><?= htmlspecialchars($pc['control_number']) ?></span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-<?= $status_color ?>-100 text-<?= $status_color ?>-700 dark:bg-<?= $status_color ?>-900/30 dark:text-<?= $status_color ?>-400">
+                        <span class="font-mono font-semibold text-light-primary dark:text-dark-primary text-sm"><?= htmlspecialchars($pc['control_number']) ?></span>
+                        <span class="inline-flex items-center gap-1.5 text-xs font-medium <?= $status_badge ?>">
+                            <span class="w-2 h-2 rounded-full <?= $status_dot ?>"></span>
                             <?= htmlspecialchars($pc['approval_status']) ?>
                         </span>
-                        <span class="text-xs text-slate-400">
+                        <span class="text-xs text-light-outline dark:text-dark-outline">
                             Submitted <?= date('M d, Y H:i', strtotime($pc['created_at'])) ?>
                             <?php if ($pc['submitted_by_name']): ?>
-                                by <span class="font-semibold text-slate-600 dark:text-slate-300"><?= htmlspecialchars($pc['submitted_by_name']) ?></span>
+                                by <span class="font-medium text-light-on-surface dark:text-dark-on-surface"><?= htmlspecialchars($pc['submitted_by_name']) ?></span>
                             <?php endif; ?>
                         </span>
                         <?php if ($pc['confirmed_by_supervisor']): ?>
-                            <span class="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-semibold bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800">
+                            <span class="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20">
                                 <span class="material-symbols-outlined text-[13px]">verified_user</span>
                                 Supervisor: <?= htmlspecialchars($pc['confirmed_by_supervisor']) ?>
                             </span>
                         <?php endif; ?>
                     </div>
                     <div class="flex items-center gap-2">
-                        <button onclick="toggleDetails(<?= $pc['id'] ?>)"
-                            class="text-xs font-bold text-primary hover:underline flex items-center gap-1">
+                        <button type="button" onclick="toggleDetails(<?= $pc['id'] ?>)"
+                            class="text-xs font-medium text-light-primary dark:text-dark-primary hover:underline flex items-center gap-1">
                             <span class="material-symbols-outlined text-[15px]">expand_more</span> Details
                         </button>
                     </div>
@@ -285,25 +303,25 @@ require_once '../../includes/sidebar.php';
                 <!-- Summary row -->
                 <div class="px-5 py-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div>
-                        <span class="text-slate-400 block text-[10px] uppercase font-bold">End User</span>
-                        <span class="font-semibold text-slate-800 dark:text-white"><?= htmlspecialchars($pc['end_user'] ?: '—') ?></span>
+                        <span class="text-light-outline dark:text-dark-outline block text-[11px] uppercase font-medium">End User</span>
+                        <span class="font-medium text-light-on-surface dark:text-dark-on-surface"><?= htmlspecialchars($pc['end_user'] ?: '—') ?></span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block text-[10px] uppercase font-bold">Location</span>
-                        <span class="text-slate-600 dark:text-slate-300"><?= htmlspecialchars($pc['department'] ?: '—') ?></span>
+                        <span class="text-light-outline dark:text-dark-outline block text-[11px] uppercase font-medium">Location</span>
+                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($pc['department'] ?: '—') ?></span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block text-[10px] uppercase font-bold">System Unit</span>
-                        <span class="text-slate-600 dark:text-slate-300"><?= htmlspecialchars($pc['system_unit'] ?: '—') ?></span>
+                        <span class="text-light-outline dark:text-dark-outline block text-[11px] uppercase font-medium">System Unit</span>
+                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($pc['system_unit'] ?: '—') ?></span>
                     </div>
                     <div>
-                        <span class="text-slate-400 block text-[10px] uppercase font-bold">IP Address</span>
-                        <span class="font-mono text-slate-600 dark:text-slate-300"><?= htmlspecialchars($pc['ip_address'] ?: '—') ?></span>
+                        <span class="text-light-outline dark:text-dark-outline block text-[11px] uppercase font-medium">IP Address</span>
+                        <span class="font-mono text-light-on-surface-variant dark:text-dark-on-surface-variant"><?= htmlspecialchars($pc['ip_address'] ?: '—') ?></span>
                     </div>
                 </div>
 
                 <!-- Expandable Details -->
-                <div id="details-<?= $pc['id'] ?>" class="hidden border-t border-slate-100 dark:border-[#232b3d] px-5 py-4">
+                <div id="details-<?= $pc['id'] ?>" class="hidden border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-5 py-4 bg-light-surface-container-lowest/40 dark:bg-dark-surface-container-lowest/40">
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-4">
                         <?php
                         $detail_fields = [
@@ -324,40 +342,40 @@ require_once '../../includes/sidebar.php';
                         foreach ($detail_fields as $label => $val):
                         ?>
                             <div>
-                                <span class="text-slate-400 block text-[10px] uppercase font-bold"><?= $label ?></span>
-                                <span class="text-slate-700 dark:text-slate-200"><?= htmlspecialchars($val ?: '—') ?></span>
+                                <span class="text-light-outline dark:text-dark-outline block text-[11px] uppercase font-medium"><?= $label ?></span>
+                                <span class="text-light-on-surface dark:text-dark-on-surface"><?= htmlspecialchars($val ?: '—') ?></span>
                             </div>
                         <?php endforeach; ?>
                     </div>
 
                     <?php if ($pc['approval_status'] !== 'Pending'): ?>
                         <!-- Already reviewed -->
-                        <div class="bg-slate-50 dark:bg-[#101622] rounded-xl p-3 text-xs text-slate-500">
-                            <span class="font-bold text-slate-700 dark:text-slate-300">Reviewed by <?= htmlspecialchars($pc['reviewed_by'] ?? '—') ?></span>
+                        <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant/60 dark:border-dark-outline-variant/60 rounded p-3 text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">Reviewed by <?= htmlspecialchars($pc['reviewed_by'] ?? '—') ?></span>
                             on <?= $pc['reviewed_at'] ? date('M d, Y H:i', strtotime($pc['reviewed_at'])) : '—' ?>
                             <?php if ($pc['review_note']): ?>
-                                <br><span class="text-slate-500">Note: <?= htmlspecialchars($pc['review_note']) ?></span>
+                                <br><span class="text-light-outline dark:text-dark-outline">Note: <?= htmlspecialchars($pc['review_note']) ?></span>
                             <?php endif; ?>
                         </div>
                     <?php elseif ($can_approve): ?>
-                        <!-- Approve / Reject form -->
-                        <form method="POST" class="space-y-3 mt-2">
+                        <!-- Approve / Reject inline AJAX form -->
+                        <form method="POST" data-ajax-form class="space-y-3 mt-2">
                             <?= getCsrfInput() ?>
                             <input type="hidden" name="pending_id" value="<?= $pc['id'] ?>">
                             <div>
-                                <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Review Note (optional)</label>
+                                <label class="block text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1">Review Note (optional)</label>
                                 <textarea name="review_note" rows="2" placeholder="Add a note for the submitter..."
-                                    class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary resize-none"></textarea>
+                                    class="w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded px-3 py-2 text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary resize-none"></textarea>
                             </div>
-                            <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-gutter-sm flex-wrap">
                                 <button type="submit" name="action" value="approve"
                                     onclick="return confirm('Approve and add this computer to the inventory?')"
-                                    class="inline-flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors shadow-sm">
-                                    <span class="material-symbols-outlined text-[16px]">check_circle</span> Approve & Add to Inventory
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 bg-light-primary-container hover:opacity-90 text-light-on-primary-container text-label-md font-semibold rounded transition-opacity">
+                                    <span class="material-symbols-outlined text-[16px]">check_circle</span> Approve &amp; Add to Inventory
                                 </button>
                                 <button type="submit" name="action" value="reject"
                                     onclick="return confirm('Reject this submission?')"
-                                    class="inline-flex items-center gap-1.5 px-5 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl transition-colors shadow-sm">
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 bg-light-error-container/70 dark:bg-dark-error-container/40 hover:opacity-90 text-light-on-error-container dark:text-dark-error border border-light-error/30 dark:border-dark-error/30 text-label-md font-semibold rounded transition-opacity">
                                     <span class="material-symbols-outlined text-[16px]">cancel</span> Reject
                                 </button>
                             </div>
@@ -373,6 +391,7 @@ require_once '../../includes/sidebar.php';
         <?php endforeach; ?>
         </div>
     <?php endif; ?>
+    </div>
 </div>
 
 <script>

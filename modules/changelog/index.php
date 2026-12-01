@@ -248,8 +248,8 @@ function getTypeIcon($type)
 }
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
+    <header class="pb-gutter-md flex flex-col md:flex-row items-start md:items-end justify-between gap-gutter-md border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
         <div>
             <div class="flex items-center gap-2 mb-1">
                 <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-primary/10 text-primary border border-primary/20">Version History</span>
@@ -257,7 +257,7 @@ function getTypeIcon($type)
                     <?= getAppVersion($pdo) ?>
                 </span>
             </div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">System Changelog</h2>
+            <h2 class="text-2xl font-bold text-light-on-surface dark:text-dark-on-surface">System Changelog</h2>
             <p class="text-xs text-slate-400 mt-0.5">Automated tracking for codebase changes, updates, fixes, and enhancements</p>
         </div>
         <div class="no-print flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold">
@@ -267,7 +267,7 @@ function getTypeIcon($type)
     </header>
 
     <?php if (!empty($scan_detected)): ?>
-        <div class="mb-4 p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold no-print">
+        <div class="mb-4 p-3 rounded bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-xs font-semibold no-print">
             <div class="flex items-center gap-2 font-bold mb-1">
                 <span class="material-symbols-outlined text-[16px]">radar</span>
                 <?= count($scan_detected) ?> new system change(s) auto-detected and logged
@@ -285,7 +285,7 @@ function getTypeIcon($type)
 
     <!-- Statistics Cards Grid -->
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Features</span>
                 <span class="material-symbols-outlined text-blue-500 text-base">new_releases</span>
@@ -293,7 +293,7 @@ function getTypeIcon($type)
             <p class="text-2xl font-bold mt-1 text-blue-500"><?= number_format($stats['feature'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">New functionality</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Bug Fixes</span>
                 <span class="material-symbols-outlined text-red-500 text-base">bug_report</span>
@@ -301,7 +301,7 @@ function getTypeIcon($type)
             <p class="text-2xl font-bold mt-1 text-red-500"><?= number_format($stats['bugfix'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">Resolved defects</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Enhancements</span>
                 <span class="material-symbols-outlined text-purple-500 text-base">upgrade</span>
@@ -309,7 +309,7 @@ function getTypeIcon($type)
             <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($stats['enhancement'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">System improvements</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Security</span>
                 <span class="material-symbols-outlined text-amber-500 text-base">shield</span>
@@ -317,7 +317,7 @@ function getTypeIcon($type)
             <p class="text-2xl font-bold mt-1 text-amber-500"><?= number_format($stats['security'] ?? 0) ?></p>
             <span class="text-[10px] text-slate-400">Hardening &amp; audits</span>
         </div>
-        <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm">
             <div class="flex items-center justify-between">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Refactors</span>
                 <span class="material-symbols-outlined text-cyan-500 text-base">construction</span>
@@ -328,11 +328,11 @@ function getTypeIcon($type)
     </div>
 
     <!-- Filters / Control Bar -->
-    <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
+    <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 rounded border border-light-outline-variant dark:border-dark-outline-variant shadow-sm mb-4 no-print">
         <form method="GET" class="flex flex-wrap items-center gap-2">
             <div class="relative flex-1 min-w-[200px]">
                 <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
-                <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>" placeholder="Search changelog..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-primary">
+                <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>" placeholder="Search changelog..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface placeholder-slate-400 focus:outline-none focus:border-primary">
             </div>
 
             <input type="hidden" name="type"       id="hid_cl_type"   value="<?= htmlspecialchars($filter_type) ?>">
@@ -345,13 +345,13 @@ function getTypeIcon($type)
             elseif($filter_module!=='All'&&$filter_module!==''){$cl_ac='module';    $cl_av=$filter_module;$cl_al=$filter_module;}
             elseif($filter_date!=='All'&&$filter_date!=='')  {$cl_ac='date_range';$cl_av=$filter_date;  $cl_al=$cl_date_labels[$filter_date]??$filter_date;}
             ?>
-            <select id="cl_cat" onchange="clOnCat(this.value)" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select id="cl_cat" onchange="clOnCat(this.value)" class="px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                 <option value="">Filter by...</option>
                 <option value="type"       <?= $cl_ac==='type'      ?'selected':'' ?>>Type</option>
                 <option value="module"     <?= $cl_ac==='module'    ?'selected':'' ?>>Module</option>
                 <option value="date_range" <?= $cl_ac==='date_range'?'selected':'' ?>>Date Range</option>
             </select>
-            <select id="cl_val" onchange="clApply(this.value)" class="<?= $cl_ac?'':'hidden' ?> px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary max-w-[200px]">
+            <select id="cl_val" onchange="clApply(this.value)" class="<?= $cl_ac?'':'hidden' ?> px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary max-w-[200px]">
             </select>
             <?php if($cl_ac): ?>
             <div class="inline-flex items-center gap-1 px-2.5 py-1 bg-primary/10 border border-primary/20 text-primary text-xs font-semibold rounded-lg">
@@ -395,10 +395,10 @@ function getTypeIcon($type)
                 document.getElementById(_clHid[c]).value=val;
                 document.getElementById('cl_cat').closest('form').submit();
             }
-            document.addEventListener('DOMContentLoaded',function(){if(_clAC)ilOnCat(_clAC);});
+            document.addEventListener('DOMContentLoaded',function(){if(_clAC)clOnCat(_clAC);});
             </script>
 
-            <select name="limit" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
+            <select name="limit" onchange="this.form.submit()" class="px-2.5 py-1.5 text-xs rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                 <option value="20" <?= $limit_param == '20' ? 'selected' : '' ?>>20</option>
                 <option value="15" <?= $limit_param == '15' ? 'selected' : '' ?>>15</option>
                 <option value="50" <?= $limit_param == '50' ? 'selected' : '' ?>>50</option>
@@ -420,8 +420,8 @@ function getTypeIcon($type)
             <?php if ($total_pages > 1): ?>
                 <div class="ml-auto flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <span>Page <?= $page ?> of <?= $total_pages ?></span>
-                    <a href="?page=<?= max(1, $page - 1) ?>&search=<?= urlencode($search_term) ?>&type=<?= urlencode($filter_type) ?>&module=<?= urlencode($filter_module) ?>&date_range=<?= urlencode($filter_date) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-slate-100 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-300 <?= $page <= 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-[#232b3d]' ?>"><span class="material-symbols-outlined text-sm block">chevron_left</span></a>
-                    <a href="?page=<?= min($total_pages, $page + 1) ?>&search=<?= urlencode($search_term) ?>&type=<?= urlencode($filter_type) ?>&module=<?= urlencode($filter_module) ?>&date_range=<?= urlencode($filter_date) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-slate-100 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-300 <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-[#232b3d]' ?>"><span class="material-symbols-outlined text-sm block">chevron_right</span></a>
+                    <a href="?page=<?= max(1, $page - 1) ?>&search=<?= urlencode($search_term) ?>&type=<?= urlencode($filter_type) ?>&module=<?= urlencode($filter_module) ?>&date_range=<?= urlencode($filter_date) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-300 <?= $page <= 1 ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>"><span class="material-symbols-outlined text-sm block">chevron_left</span></a>
+                    <a href="?page=<?= min($total_pages, $page + 1) ?>&search=<?= urlencode($search_term) ?>&type=<?= urlencode($filter_type) ?>&module=<?= urlencode($filter_module) ?>&date_range=<?= urlencode($filter_date) ?>&limit=<?= $limit ?>" class="p-1 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-300 <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : 'hover:bg-slate-200 dark:hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>"><span class="material-symbols-outlined text-sm block">chevron_right</span></a>
                 </div>
             <?php endif; ?>
         </form>
@@ -431,7 +431,7 @@ function getTypeIcon($type)
     <div class="space-y-6">
         <?php if (empty($entries)): ?>
             <div
-                class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl p-12 text-center">
+                class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-12 text-center">
                 <span class="material-symbols-outlined text-6xl text-slate-300 dark:text-slate-700 mb-4">history</span>
                 <p class="text-slate-500">No changelog entries found.</p>
             </div>
@@ -451,14 +451,14 @@ function getTypeIcon($type)
                     </div>
                 <?php endif; ?>
 
-                <div class="relative pl-8 pb-8 border-l-2 border-slate-200 dark:border-[#232b3d] last:border-transparent">
+                <div class="relative pl-8 pb-8 border-l-2 border-light-outline-variant dark:border-dark-outline-variant last:border-transparent">
                     <!-- Timeline dot -->
                     <div
-                        class="absolute -left-[9px] top-1 size-4 rounded-full bg-primary border-4 border-white dark:border-background-dark shadow-lg shadow-primary/20">
+                        class="absolute -left-[9px] top-1 size-4 rounded-full bg-primary border-4 border-white dark:border-dark-background shadow-lg shadow-primary/20">
                     </div>
 
                     <div
-                        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-xl p-6 hover:border-primary/30 transition-colors">
+                        class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded p-6 hover:border-primary/30 transition-colors">
                         <div class="flex items-start justify-between gap-4 mb-3">
                             <div class="flex items-center gap-3 flex-wrap">
                                 <span
@@ -485,7 +485,7 @@ function getTypeIcon($type)
                             </div>
                         </div>
 
-                        <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-2">
+                        <h3 class="text-lg font-bold text-light-on-surface dark:text-dark-on-surface mb-2">
                             <?= htmlspecialchars($entry['title']) ?>
                         </h3>
 
@@ -504,7 +504,7 @@ function getTypeIcon($type)
         <div class="mt-6 flex justify-center gap-2">
             <?php if ($page > 1): ?>
                 <a href="?page=<?= $page - 1 ?>&search=<?= urlencode($search_term) ?>&type=<?= urlencode($filter_type) ?>&module=<?= urlencode($filter_module) ?>&date_range=<?= urlencode($filter_date) ?>"
-                    class="px-3 py-2 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Previous</a>
+                    class="px-3 py-2 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Previous</a>
             <?php endif; ?>
 
             <span class="px-3 py-2 bg-primary/10 border border-primary/20 text-primary text-xs rounded-lg">
@@ -513,7 +513,7 @@ function getTypeIcon($type)
 
             <?php if ($page < $total_pages): ?>
                 <a href="?page=<?= $page + 1 ?>&search=<?= urlencode($search_term) ?>&type=<?= urlencode($filter_type) ?>&module=<?= urlencode($filter_module) ?>&date_range=<?= urlencode($filter_date) ?>"
-                    class="px-3 py-2 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Next</a>
+                    class="px-3 py-2 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-slate-600 dark:text-slate-400 text-xs rounded-lg hover:text-slate-900 dark:hover:text-white">Next</a>
             <?php endif; ?>
         </div>
     <?php endif; ?>

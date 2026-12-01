@@ -162,6 +162,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    $ttv = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs")->fetchColumn() ?: 0);
+    $arv = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE LOWER(remote_status) = 'yes'")->fetchColumn() ?: 0);
+    $nrv = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE LOWER(remote_status) != 'yes' OR remote_status IS NULL")->fetchColumn() ?: 0);
+    $locv = (int)($pdo->query("SELECT COUNT(DISTINCT location) FROM queueing_tvs WHERE location IS NOT NULL AND location != ''")->fetchColumn() ?: 0);
+    $ipv = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_address IS NOT NULL AND ip_address != ''")->fetchColumn() ?: 0);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+        'stats' => [
+            'total'         => $ttv,
+            'active_remote' => $arv,
+            'no_remote'     => $nrv,
+            'locations'     => $locv,
+            'with_ip'       => $ipv,
+        ],
+    ]);
+    exit;
+}
+
 // Data fetching for UI table
 $search = $_GET['search'] ?? '';
 $status = $_GET['status'] ?? '';
@@ -194,131 +217,264 @@ $no_remote = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE LOWER(re
 $locations_count = (int)($pdo->query("SELECT COUNT(DISTINCT location) FROM queueing_tvs WHERE location IS NOT NULL AND location != ''")->fetchColumn() ?: 0);
 $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_address IS NOT NULL AND ip_address != ''")->fetchColumn() ?: 0);
 ?>
-<?php require_once '../../includes/header.php'; ?>
+<?php
+$page_title = "Queueing TV Inventory";
+require_once '../../includes/header.php';
+require_once '../../includes/sidebar.php';
+?>
 
-<!-- Print Styles injected globally for this module -->
+<!-- Print Styles -->
 <style>
-/* Print Styles */
 @media print {
     title { display: none; }
     body { background-color: white !important; margin: 0; padding: 0; color: black !important; }
-    .no-print, header, aside, .sidebar-overlay { display: none !important; }
-    .p-4 { padding: 0 !important; }
-    .md\:p-8 { padding: 0 !important; }
-    .flex-1 { margin-left: 0 !important; transform: none !important; width: 100% !important; }
+    .no-print, header, aside, #mobile-topbar, #bulk-edit-bar, .hsnm-inline-panel { display: none !important; }
     #printArea { box-shadow: none !important; border: none !important; width: 100% !important; overflow: visible !important; }
     table { width: 100%; border-collapse: collapse !important; font-size: 10px !important; }
     th { background-color: #f1f5f9 !important; color: black !important; border: 1px solid #cbd5e1 !important; padding: 4px !important; }
     td { border: 1px solid #cbd5e1 !important; padding: 4px !important; color: black !important; }
-    
-    /* Show original password text on print, hide the dots/eye */
     .pw-show { display: inline !important; }
     .pw-hide { display: none !important; }
     .material-symbols-outlined { display: none !important; }
-    
     body.print-filtered tbody tr { display: none; }
     body.print-filtered tbody tr.print-row-selected { display: table-row; }
-    .action-col { display: none !important; }
-    .checkbox-col { display: none !important; }
+    .action-col, .checkbox-col { display: none !important; }
 }
 </style>
 
-<div class="flex h-screen w-full bg-slate-50 dark:bg-background-dark overflow-hidden transition-colors duration-300">
-    <?php require_once '../../includes/sidebar.php'; ?>
-    
-    <div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark print:p-0 print:overflow-visible">
-        <!-- Page Header -->
-        <div class="mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 no-print">
-            <div>
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-amber-500/10 text-amber-500 border border-amber-500/20">Display Systems</span>
-                </div>
-                <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Queueing TV Inventory</h2>
-                <p class="text-xs text-slate-400 mt-0.5">Manage queuing display systems and their remote access details.</p>
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10 print:p-0 print:overflow-visible">
+    <!-- Page Header -->
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
+        <div>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Display Systems</span>
             </div>
-            <div class="flex items-center gap-2 flex-wrap">
-                <button onclick="toggleModal('addModal')" class="flex items-center gap-1.5 px-3.5 h-9 rounded-lg bg-primary hover:bg-primary-hover text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">add</span> Add Queueing TV
-                </button>
-                <button onclick="toggleModal('importModal')" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">upload_file</span> Import CSV
-                </button>
-                <a href="?export=csv" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">download</span> Export CSV
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Queueing TV Inventory</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Manage queuing display systems, stream links, and remote access credentials.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+            <button type="button" onclick="toggleInlinePanel('addQtvPanel')" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+                <span class="material-symbols-outlined text-title-md">add</span>
+                <span>Add Queueing TV</span>
+            </button>
+            <button type="button" onclick="toggleInlinePanel('importQtvPanel')" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                <span>Import CSV</span>
+            </button>
+            <a href="?export=csv" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md">
+                <span class="material-symbols-outlined text-title-md text-sky-500">download</span>
+                <span>Export CSV</span>
+            </a>
+            <button type="button" onclick="printData()" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                <span class="material-symbols-outlined text-title-md">print</span>
+                <span>Print</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Notification Alerts -->
+    <?php if ($success_msg): ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
+        </div>
+    <?php endif; ?>
+    <?php if ($error_msg): ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between no-print">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
+        </div>
+    <?php endif; ?>
+
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
+        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
+    </div>
+
+    <!-- Stats Cards Grid -->
+    <section data-hsnm-refresh="kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-gutter-md no-print">
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total TVs</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">tv</span>
+            </div>
+            <span data-kpi="total" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($total_tvs) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Total queuing displays</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Online Remote</span>
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+            </div>
+            <span data-kpi="active_remote" class="font-headline text-headline-md tabular-nums text-light-primary dark:text-dark-primary"><?= number_format($active_remote) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Accessible remotely</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Offline / Local</span>
+                <span class="material-symbols-outlined text-title-md text-light-outline dark:text-dark-outline">desktop_access_disabled</span>
+            </div>
+            <span data-kpi="no_remote" class="font-headline text-headline-md tabular-nums text-light-on-surface dark:text-dark-on-surface"><?= number_format($no_remote) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Local control only</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Locations</span>
+                <span class="material-symbols-outlined text-title-md text-indigo-400">location_on</span>
+            </div>
+            <span data-kpi="locations" class="font-headline text-headline-md tabular-nums text-indigo-400"><?= number_format($locations_count) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Active areas</span>
+        </div>
+        <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md flex flex-col gap-gutter-sm col-span-2 sm:col-span-1">
+            <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">IP Configured</span>
+                <span class="material-symbols-outlined text-title-md text-sky-500">lan</span>
+            </div>
+            <span data-kpi="with_ip" class="font-headline text-headline-md tabular-nums text-sky-500"><?= number_format($with_ip_count) ?></span>
+            <span class="font-body text-body-sm text-light-outline dark:text-dark-outline">Network mapped</span>
+        </div>
+    </section>
+
+    <?php
+    $qfc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+    $qlbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    ?>
+
+    <!-- Inline AJAX Panel 1: Add Queueing TV -->
+    <section id="addQtvPanel" data-panel-group="qtv" aria-labelledby="inline-add-qtv-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">tv</span>
+                <h2 id="inline-add-qtv-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add Queueing TV</h2>
+            </div>
+            <button type="button" data-close-panel="addQtvPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="add_qtv">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Location <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="location" required placeholder="e.g. Lobby" class="<?= $qfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Department <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="department" required placeholder="e.g. OPD" class="<?= $qfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $qlbl ?>">Remote Status</span>
+                    <select name="remote_status" class="<?= $qfc ?> cursor-pointer"><option value="No">No</option><option value="Yes">Yes</option></select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">IP Address</span><input type="text" name="ip_address" class="<?= $qfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Anydesk ID</span><input type="text" name="anydesk_id" class="<?= $qfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">TeamViewer ID</span><input type="text" name="teamviewer_id" class="<?= $qfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">RustDesk ID</span><input type="text" name="rustdesk_id" class="<?= $qfc ?> font-mono"></label>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $qlbl ?>">Password</span>
+                    <div class="relative">
+                        <input type="password" name="password" id="add_qtv_pass" class="<?= $qfc ?> pr-10 font-mono">
+                        <button type="button" data-toggle-password="add_qtv_pass" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"><span class="material-symbols-outlined text-[18px]">visibility</span></button>
+                    </div>
+                </div>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Remote Link</span><input type="url" name="remote_link" class="<?= $qfc ?> font-mono"></label>
+                <label class="sm:col-span-2 lg:col-span-3 flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Queuing Link</span><input type="url" name="queuing_link" class="<?= $qfc ?> font-mono"></label>
+                <label class="sm:col-span-2 lg:col-span-3 flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Remarks</span><textarea name="remarks" rows="2" class="<?= $qfc ?> resize-y"></textarea></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addQtvPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Save TV</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 2: Edit Queueing TV -->
+    <section id="editQtvPanel" data-panel-group="qtv" data-inline-edit-panel aria-labelledby="inline-edit-qtv-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                <h2 id="inline-edit-qtv-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit Queueing TV</h2>
+                <span id="editQtvBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-light-primary dark:text-dark-primary"></span>
+            </div>
+            <button type="button" data-close-panel="editQtvPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="edit_qtv">
+            <input type="hidden" name="id" id="edit_id">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Location <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="location" id="edit_loc" required class="<?= $qfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Department <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="department" id="edit_dep" required class="<?= $qfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $qlbl ?>">Remote Status</span>
+                    <select name="remote_status" id="edit_remote_status" class="<?= $qfc ?> cursor-pointer"><option value="No">No</option><option value="Yes">Yes</option></select>
+                </label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">IP Address</span><input type="text" name="ip_address" id="edit_ip" class="<?= $qfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Anydesk ID</span><input type="text" name="anydesk_id" id="edit_anydesk" class="<?= $qfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">TeamViewer ID</span><input type="text" name="teamviewer_id" id="edit_teamviewer" class="<?= $qfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">RustDesk ID</span><input type="text" name="rustdesk_id" id="edit_rustdesk" class="<?= $qfc ?> font-mono"></label>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $qlbl ?>">Password</span>
+                    <div class="relative">
+                        <input type="password" name="password" id="edit_password" class="<?= $qfc ?> pr-10 font-mono">
+                        <button type="button" data-toggle-password="edit_password" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"><span class="material-symbols-outlined text-[18px]">visibility</span></button>
+                    </div>
+                </div>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Remote Link</span><input type="url" name="remote_link" id="edit_rlink" class="<?= $qfc ?> font-mono"></label>
+                <label class="sm:col-span-2 lg:col-span-3 flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Queuing Link</span><input type="url" name="queuing_link" id="edit_qlink" class="<?= $qfc ?> font-mono"></label>
+                <label class="sm:col-span-2 lg:col-span-3 flex flex-col gap-gutter-xs"><span class="<?= $qlbl ?>">Remarks</span><textarea name="remarks" id="edit_remarks" rows="2" class="<?= $qfc ?> resize-y"></textarea></label>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="editQtvPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Update TV</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 3: Import CSV -->
+    <section id="importQtvPanel" data-panel-group="qtv" aria-labelledby="inline-import-qtv-heading"
+        class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-amber-500/60 p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
+                <h2 id="inline-import-qtv-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Import Queueing TVs (CSV)</h2>
+            </div>
+            <button type="button" data-close-panel="importQtvPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" enctype="multipart/form-data" data-ajax-form class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+            <input type="hidden" name="action" value="import_csv">
+            <div class="flex-1 flex flex-col gap-gutter-xs">
+                <label class="<?= $qlbl ?>">Select CSV File</label>
+                <input type="file" name="csv_file" accept=".csv" required
+                    class="w-full px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-sm text-light-on-surface dark:text-dark-on-surface file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-light-primary-container file:text-light-on-primary-container file:font-label file:text-label-sm">
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+                <a href="?download_template=csv" class="inline-flex items-center gap-1 px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    <span class="material-symbols-outlined text-[18px] text-amber-500">download</span> Download Template
                 </a>
-                <button onclick="printData()" class="flex items-center gap-1.5 px-3 h-9 rounded-lg bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#232b3d] text-xs font-bold transition-all shadow-sm">
-                    <span class="material-symbols-outlined text-[16px]">print</span> Print
-                </button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Upload &amp; Import</button>
             </div>
-        </div>
+        </form>
+    </section>
 
-        <!-- Notification Alerts -->
-        <?php if ($success_msg): ?>
-            <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-semibold flex items-center justify-between no-print">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sm">check_circle</span>
-                    <?= htmlspecialchars($success_msg) ?>
-                </div>
-                <button onclick="this.parentElement.remove()" class="text-emerald-500/60 hover:text-emerald-500"><span class="material-symbols-outlined text-sm">close</span></button>
-            </div>
-        <?php endif; ?>
-        <?php if ($error_msg): ?>
-            <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between no-print">
-                <div class="flex items-center gap-2">
-                    <span class="material-symbols-outlined text-sm">error</span>
-                    <?= htmlspecialchars($error_msg) ?>
-                </div>
-                <button onclick="this.parentElement.remove()" class="text-red-500/60 hover:text-red-500"><span class="material-symbols-outlined text-sm">close</span></button>
-            </div>
-        <?php endif; ?>
-
-        <!-- Stats Cards Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6 no-print">
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total TVs</span>
-                    <span class="material-symbols-outlined text-primary text-base">tv</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-slate-900 dark:text-white"><?= number_format($total_tvs) ?></p>
-                <span class="text-[10px] text-slate-400">Total queuing displays</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Online Remote</span>
-                    <span class="material-symbols-outlined text-emerald-500 text-base">check_circle</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-emerald-500"><?= number_format($active_remote) ?></p>
-                <span class="text-[10px] text-slate-400">Accessible remotely</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Offline / Local</span>
-                    <span class="material-symbols-outlined text-slate-400 text-base">desktop_access_disabled</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-slate-700 dark:text-slate-300"><?= number_format($no_remote) ?></p>
-                <span class="text-[10px] text-slate-400">Local control only</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Locations</span>
-                    <span class="material-symbols-outlined text-purple-500 text-base">location_on</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-purple-400"><?= number_format($locations_count) ?></p>
-                <span class="text-[10px] text-slate-400">Active areas</span>
-            </div>
-            <div class="bg-white dark:bg-[#161d2b] p-4 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">IP Configured</span>
-                    <span class="material-symbols-outlined text-blue-500 text-base">lan</span>
-                </div>
-                <p class="text-2xl font-bold mt-1 text-blue-400"><?= number_format($with_ip_count) ?></p>
-                <span class="text-[10px] text-slate-400">Network mapped</span>
-            </div>
-        </div>
-
-        <!-- Filter / Control Bar -->
-        <div class="bg-white dark:bg-[#161d2b] p-3 rounded-xl border border-slate-200 dark:border-[#232b3d] shadow-sm mb-4 no-print">
-            <form method="GET" class="flex flex-wrap items-center gap-2">
+    <!-- Filter / Control Bar -->
+    <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
+        <form method="GET" data-hsnm-filter-form class="flex flex-wrap items-center gap-2">
                 <div class="relative flex-1 min-w-[200px]">
                     <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
                     <input type="text" name="search" value="<?= htmlspecialchars($search) ?>" placeholder="Search IP, AnyDesk, Location, Department..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-primary">
@@ -346,7 +502,7 @@ $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_a
         </div>
 
         <!-- Table -->
-        <div id="printArea" class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm print:shadow-none print:border-none">
+        <div id="printArea" data-hsnm-refresh="table" class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden print:shadow-none print:border-none">
             
             <div class="hidden print:block mb-4">
                 <h1 class="text-xl font-bold text-black border-b border-black pb-2 mb-2">Queueing TV Inventory Report</h1>
@@ -357,7 +513,7 @@ $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_a
             <div class="overflow-x-auto custom-scrollbar print:overflow-visible">
                 <table class="w-full text-left border-collapse whitespace-nowrap min-w-[1200px]" id="responsiveTable">
                     <thead>
-                        <tr class="bg-slate-50 dark:bg-[#1e2636] border-b border-slate-200 dark:border-[#232b3d] text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-bold">
+                        <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-outline dark:text-dark-outline uppercase">
                             <th class="p-4 w-12 text-center checkbox-col no-print">
                                 <div class="flex items-center justify-center">
                                     <input type="checkbox" id="selectAll" onclick="toggleAllChecks(this)" class="w-4 h-4 text-primary bg-slate-100 border-slate-300 rounded focus:ring-primary dark:bg-[#101622] dark:border-[#232b3d] transition-shadow cursor-pointer">
@@ -424,9 +580,14 @@ $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_a
                                     </td>
                                     <td class="p-4"><div class="max-w-[200px] truncate text-slate-500" title="<?= htmlspecialchars($tv['remarks'] ?? '') ?>"><?= htmlspecialchars($tv['remarks'] ?? '-') ?></div></td>
                                     <td class="p-4 text-center action-col no-print">
-                                        <div class="flex items-center justify-center gap-2">
-                                            <button onclick='editQTV(<?= json_encode($tv, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)' class="h-8 w-8 bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 rounded-lg flex items-center justify-center transition-colors"><span class="material-symbols-outlined text-[18px]">edit</span></button>
-                                            <button onclick="confirmDelete(<?= $tv['id'] ?>)" class="h-8 w-8 bg-red-500/10 text-red-600 hover:bg-red-500/20 rounded-lg flex items-center justify-center transition-colors"><span class="material-symbols-outlined text-[18px]">delete</span></button>
+                                        <div class="inline-flex items-center justify-center gap-1 text-light-outline dark:text-dark-outline">
+                                            <button type="button" onclick='editQTV(<?= json_encode($tv, JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_HEX_AMP) ?>)' title="Edit Queueing TV" class="p-1.5 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer"><span class="material-symbols-outlined text-title-sm">edit</span></button>
+                                            <form method="POST" data-ajax-form data-ajax-confirm="Delete Queueing TV <?= htmlspecialchars($tv['location'] ?: ('#' . $tv['id']), ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                                <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
+                                                <input type="hidden" name="action" value="delete_qtv">
+                                                <input type="hidden" name="id" value="<?= $tv['id'] ?>">
+                                                <button type="submit" title="Delete Queueing TV" class="p-1.5 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer"><span class="material-symbols-outlined text-title-sm">delete</span></button>
+                                            </form>
                                         </div>
                                     </td>
                                 </tr>
@@ -437,205 +598,12 @@ $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_a
             </div>
         </div>
 
-    </div>
 </div>
-
-<!-- Add Modal -->
-<div id="addModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center pt-24 md:pt-0 no-print">
-    <div class="bg-white dark:bg-[#1a2130] w-full p-4 sm:p-6 shadow-2xl overflow-y-auto max-h-[90vh] custom-scrollbar sm:max-w-2xl sm:rounded-2xl flex flex-col mx-4 md:mx-auto relative">
-        <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 dark:border-[#232b3d]">
-            <h3 class="text-xl font-bold text-slate-900 dark:text-white">Add Queueing TV</h3>
-            <button onclick="toggleModal('addModal')" class="text-slate-400 hover:text-red-500 transition-colors"><span class="material-symbols-outlined rounded-full p-1 hover:bg-red-50 dark:hover:bg-red-500/10">close</span></button>
-        </div>
-        <form method="POST">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="add_qtv">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Location <span class="text-red-500">*</span></label>
-                    <input type="text" name="location" required class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white" placeholder="e.g. Lobby">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Department <span class="text-red-500">*</span></label>
-                    <input type="text" name="department" required class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white" placeholder="e.g. OPD">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Remote Status</label>
-                    <select name="remote_status" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                        <option value="No">No</option>
-                        <option value="Yes">Yes</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">IP Address</label>
-                    <input type="text" name="ip_address" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div class="col-span-1 sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Queuing Link</label>
-                    <input type="url" name="queuing_link" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Remote Link</label>
-                    <input type="url" name="remote_link" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Anydesk ID</label>
-                    <input type="text" name="anydesk_id" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">TeamViewer ID</label>
-                    <input type="text" name="teamviewer_id" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">RustDesk ID</label>
-                    <input type="text" name="rustdesk_id" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div class="col-span-1 sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Password</label>
-                    <input type="text" name="password" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div class="col-span-1 sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Remarks</label>
-                    <textarea name="remarks" rows="2" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white"></textarea>
-                </div>
-            </div>
-            <div class="mt-6 flex justify-end gap-3 pt-6 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('addModal')" class="px-6 py-2.5 text-sm font-bold text-slate-600 bg-slate-100 dark:bg-[#232b3d] dark:text-slate-300 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
-                <button type="submit" class="px-6 py-2.5 text-sm font-bold w-full sm:w-auto bg-primary text-white hover:bg-primary/90 transition-colors rounded-xl shadow-lg shadow-primary/30">Save TV</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Edit Modal -->
-<div id="editModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center pt-24 md:pt-0 no-print">
-    <div class="bg-white dark:bg-[#1a2130] w-full p-4 sm:p-6 shadow-2xl overflow-y-auto max-h-[90vh] custom-scrollbar sm:max-w-2xl sm:rounded-2xl flex flex-col mx-4 md:mx-auto">
-        <div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-200 dark:border-[#232b3d]">
-            <h3 class="text-xl font-bold text-slate-900 dark:text-white">Edit Queueing TV</h3>
-            <button onclick="toggleModal('editModal')" class="text-slate-400 hover:text-red-500 transition-colors"><span class="material-symbols-outlined rounded-full p-1 hover:bg-red-50 dark:hover:bg-red-500/10">close</span></button>
-        </div>
-        <form method="POST">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="edit_qtv">
-            <input type="hidden" name="id" id="edit_id">
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Location <span class="text-red-500">*</span></label>
-                    <input type="text" name="location" id="edit_loc" required class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Department <span class="text-red-500">*</span></label>
-                    <input type="text" name="department" id="edit_dep" required class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Remote Status</label>
-                    <select name="remote_status" id="edit_remote_status" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                        <option value="No">No</option>
-                        <option value="Yes">Yes</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">IP Address</label>
-                    <input type="text" name="ip_address" id="edit_ip" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div class="col-span-1 sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Queuing Link</label>
-                    <input type="url" name="queuing_link" id="edit_qlink" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Remote Link</label>
-                    <input type="url" name="remote_link" id="edit_rlink" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Anydesk ID</label>
-                    <input type="text" name="anydesk_id" id="edit_anydesk" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">TeamViewer ID</label>
-                    <input type="text" name="teamviewer_id" id="edit_teamviewer" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">RustDesk ID</label>
-                    <input type="text" name="rustdesk_id" id="edit_rustdesk" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div class="col-span-1 sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Password</label>
-                    <input type="text" name="password" id="edit_password" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white">
-                </div>
-                <div class="col-span-1 sm:col-span-2">
-                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Remarks</label>
-                    <textarea name="remarks" id="edit_remarks" rows="2" class="w-full bg-slate-50 dark:bg-background-dark border border-slate-200 dark:border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary dark:text-white"></textarea>
-                </div>
-            </div>
-            <div class="mt-6 flex justify-end gap-3 pt-6 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('editModal')" class="px-6 py-2.5 text-sm font-bold text-slate-600 bg-slate-100 dark:bg-[#232b3d] dark:text-slate-300 rounded-xl hover:bg-slate-200 transition-colors">Cancel</button>
-                <button type="submit" class="px-6 py-2.5 text-sm font-bold w-full sm:w-auto bg-blue-600 text-white hover:bg-blue-700 transition-colors rounded-xl shadow-lg shadow-blue-600/30">Update TV</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Import Modal -->
-<div id="importModal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4 no-print" onclick="if(event.target===this)toggleModal('importModal')">
-    <div class="bg-white dark:bg-[#1a2130] rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-slate-200 dark:border-[#232b3d]">
-        <div class="flex items-center justify-between border-b border-slate-200 dark:border-[#232b3d] pb-3 mb-4">
-            <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <span class="material-symbols-outlined text-amber-600">upload_file</span> Import Queueing TVs from CSV
-            </h3>
-            <button type="button" onclick="toggleModal('importModal')" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors">
-                <span class="material-symbols-outlined">close</span>
-            </button>
-        </div>
-
-        <form method="POST" enctype="multipart/form-data" class="space-y-4">
-            <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-            <input type="hidden" name="action" value="import_csv">
-
-            <div>
-                <label class="block text-xs font-bold text-slate-500 uppercase mb-2">Select CSV File</label>
-                <input type="file" name="csv_file" accept=".csv" required
-                    class="w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-500/10 file:text-amber-600 hover:file:bg-amber-500/20 file:cursor-pointer border border-slate-200 dark:border-[#232b3d] rounded-xl p-2 bg-slate-50 dark:bg-[#101622]">
-            </div>
-
-            <div class="p-3 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-xs space-y-1 text-slate-600 dark:text-slate-400">
-                <p class="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <span class="material-symbols-outlined text-[16px] text-amber-500">info</span> Supported Formats:
-                </p>
-                <p>&bull; Standard Queueing TV CSV format (11 columns matching system export).</p>
-                <p>&bull; Columns: Location, Department, Remote Status, Remote Link, Queuing Link, IP, Anydesk, etc.</p>
-                <p>&bull; Follow header layout strictly without modifying column names.</p>
-                <div class="pt-2">
-                    <a href="?download_template=csv" class="inline-flex items-center gap-1 font-bold text-emerald-500 hover:text-emerald-400 hover:underline">
-                        <span class="material-symbols-outlined text-[14px]">download</span> Download CSV Template
-                    </a>
-                </div>
-            </div>
-
-            <div class="flex justify-end gap-3 pt-3 border-t border-slate-200 dark:border-[#232b3d]">
-                <button type="button" onclick="toggleModal('importModal')" class="px-5 py-2 rounded-xl text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#232b3d] transition-colors">Cancel</button>
-                <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 flex items-center gap-1.5 shadow-sm transition-colors">
-                    <span class="material-symbols-outlined text-[16px]">upload</span> Upload &amp; Import
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Delete Form -->
-<form id="deleteForm" method="POST" style="display:none;">
-    <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
-    <input type="hidden" name="action" value="delete_qtv">
-    <input type="hidden" name="id" id="delete_id">
-</form>
-
 <script>
-    function toggleModal(modalID){
-        const modal = document.getElementById(modalID);
-        modal.classList.toggle('hidden');
-    }
-    
     function editQTV(tv){
         document.getElementById('edit_id').value = tv.id;
+        const badge = document.getElementById('editQtvBadge');
+        if (badge) badge.textContent = (tv.location || 'TV') + ' #' + tv.id;
         document.getElementById('edit_loc').value = tv.location || '';
         document.getElementById('edit_dep').value = tv.department || '';
         document.getElementById('edit_remote_status').value = tv.remote_status || 'No';
@@ -647,13 +615,8 @@ $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_a
         document.getElementById('edit_rustdesk').value = tv.rustdesk_id || '';
         document.getElementById('edit_password').value = tv.password || '';
         document.getElementById('edit_remarks').value = tv.remarks || '';
-        toggleModal('editModal');
-    }
-    
-    function confirmDelete(id){
-        if(confirm('Are you sure you want to delete this Queueing TV?')){
-            document.getElementById('delete_id').value = id;
-            document.getElementById('deleteForm').submit();
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('editQtvPanel', true, { focusSelector: '#edit_loc', resetDirtyFromCurrent: true });
         }
     }
 
@@ -688,5 +651,4 @@ $with_ip_count = (int)($pdo->query("SELECT COUNT(*) FROM queueing_tvs WHERE ip_a
         }, 100);
     }
 </script>
-</body>
-</html>
+<?php require_once '../../includes/footer.php'; ?>

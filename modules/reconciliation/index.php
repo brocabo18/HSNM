@@ -6,9 +6,9 @@ $success_msg = '';
 $error_msg = '';
 
 $view = $_GET['view'] ?? 'mismatch'; // 'mismatch' or 'conflict'
-$tab_class = "px-4 py-2 text-sm font-bold rounded-lg transition-colors";
-$active_tab = "bg-primary text-white";
-$inactive_tab = "text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-[#232b3d]";
+$tab_class = "px-3.5 py-2 text-label-md rounded transition-colors border";
+$active_tab = "bg-light-primary-container text-light-on-primary-container border-light-primary-container font-semibold";
+$inactive_tab = "bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high";
 
 // Search Parameter
 $search = trim($_GET['search'] ?? '');
@@ -16,9 +16,13 @@ if (strpos($search, ':') !== false) {
     $search = str_replace(':', '-', $search);
 }
 $is_ajax = isset($_GET['ajax']);
+$isAjaxPost = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest' || !empty($_POST['ajax']);
 
 // --- ACTION HANDLERS ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        $error_msg = "Security validation failed. Please refresh and try again.";
+    } else {
     
     // --- ACTIONS FOR DATA MISMATCH VIEW ---
     if ($view === 'mismatch') {
@@ -357,6 +361,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         }
     }
+    } // end CSRF check
+
+    if ($isAjaxPost) {
+        header('Content-Type: application/json');
+        if ($error_msg) {
+            echo json_encode(['ok' => false, 'error' => strip_tags($error_msg)]);
+        } else {
+            echo json_encode(['ok' => true, 'message' => strip_tags($success_msg)]);
+        }
+        exit;
+    }
 }
 
 // --- DATA FETCHING ---
@@ -497,30 +512,33 @@ if ($is_ajax) {
 ?>
 
 <?php if (!$is_ajax): ?>
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-    <header class="-mt-8 -mx-8 px-8 pt-8 pb-6 mb-6 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
-        <div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Compare & Sync</h2>
-            <p class="text-sm text-slate-500 mt-1">Resolve discrepancies between IP Inventory and Computer Inventory.</p>
+<div class="p-gutter-md lg:p-gutter-lg flex-1 overflow-y-auto custom-scrollbar space-y-gutter-lg">
+    <header class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+        <div class="flex flex-col gap-1">
+            <span class="text-label-sm uppercase tracking-wider text-light-primary dark:text-dark-primary font-semibold">Network Audit</span>
+            <h1 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background">Compare &amp; Sync</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline">Resolve IP and MAC discrepancies between IP Inventory and Computer Inventory.</p>
         </div>
-        <div class="flex items-center gap-2 md:gap-3 flex-wrap">
-             <div class="relative">
-                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-[20px]">search</span>
-                <input type="text" 
+        <div class="flex items-center gap-gutter-sm flex-wrap">
+            <div class="relative">
+                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline text-[18px]">search</span>
+                <input type="text"
                        id="liveSearchInput"
-                       placeholder="Search live..." 
+                       placeholder="Search live..."
                        value="<?= htmlspecialchars($search) ?>"
-                       class="pl-10 pr-4 py-2 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 rounded-lg text-sm focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/50 w-64 placeholder:text-slate-600 transition-all">
+                       class="pl-9 pr-3.5 py-2 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface rounded text-body-md focus:outline-none focus:border-light-primary dark:focus:border-dark-primary w-64 placeholder:text-light-outline dark:placeholder:text-dark-outline transition-colors">
             </div>
-            <button onclick="window.location.reload()" 
-                class="flex items-center justify-center rounded-lg h-9 px-4 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-[#232b3d] transition-colors text-xs font-bold">
-                <span class="material-symbols-outlined text-[18px] mr-2">refresh</span> Refresh
+            <button type="button" onclick="if(window.refreshHsnmWorkspace){refreshHsnmWorkspace();}else{location.reload();}"
+                class="inline-flex items-center justify-center gap-1.5 rounded px-3.5 py-2 bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors text-label-md">
+                <span class="material-symbols-outlined text-[18px]">refresh</span> Refresh
             </button>
         </div>
     </header>
 
+    <div id="ajax-toast" class="hidden rounded px-4 py-2.5 text-sm font-medium flex items-center justify-between gap-3 border"></div>
+
     <!-- View Tabs -->
-    <div class="flex gap-2 mb-6 border-b border-slate-200 dark:border-[#232b3d] pb-1">
+    <div class="flex gap-gutter-sm flex-wrap">
         <a href="?view=mismatch" class="<?= $view === 'mismatch' ? $active_tab : $inactive_tab ?> <?= $tab_class ?>">
             Data Mismatches
         </a>
@@ -530,24 +548,24 @@ if ($is_ajax) {
     </div>
 
     <?php if ($success_msg): ?>
-        <div class="mb-6 bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 p-4 rounded-xl text-sm font-medium flex items-center gap-3">
+        <div class="bg-emerald-500/15 border border-emerald-500/30 text-light-primary dark:text-dark-primary px-4 py-3 rounded text-body-md font-medium flex items-center gap-3">
             <span class="material-symbols-outlined">check_circle</span><?= htmlspecialchars($success_msg) ?>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div class="mb-6 bg-red-500/10 border border-red-500/20 text-red-500 p-4 rounded-xl text-sm font-medium flex items-center gap-3">
+        <div class="bg-light-error-container/60 dark:bg-dark-error-container/40 border border-light-error/30 dark:border-dark-error/30 text-light-on-error-container dark:text-dark-error px-4 py-3 rounded text-body-md font-medium flex items-center gap-3">
             <span class="material-symbols-outlined">error</span><?= htmlspecialchars($error_msg) ?>
         </div>
     <?php endif; ?>
 
-    <div id="reconciliation-container" class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm transition-opacity duration-200">
+    <div id="reconciliation-container" data-hsnm-refresh="reconciliation-workspace" class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-hidden transition-opacity duration-200">
 <?php endif; // End non-AJAX wrapper ?>
 
         <!-- CONTENT TO RELOAD VIA AJAX -->
-        <div class="p-4 border-b border-slate-200 dark:border-[#232b3d] flex items-center justify-between">
-            <h3 class="text-white font-bold flex items-center gap-2">
+        <div class="px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+            <h3 class="text-title-sm text-light-on-surface dark:text-dark-on-surface flex items-center gap-2">
                 <span class="material-symbols-outlined text-amber-500">warning</span>
-                <?= $view === 'mismatch' ? 'Data Mismatches' : 'Identity Conflicts' ?> Found: <span class="text-white"><?= $total_items ?></span>
+                <?= $view === 'mismatch' ? 'Data Mismatches' : 'Identity Conflicts' ?> Found: <span class="font-mono text-light-primary dark:text-dark-primary"><?= $total_items ?></span>
             </h3>
         </div>
         
@@ -555,32 +573,32 @@ if ($is_ajax) {
             <table class="w-full text-left border-collapse">
                 <!-- HEADERS BASED ON VIEW -->
                 <thead>
-                    <tr class="bg-[#151b26] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant text-[11px] font-semibold uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">
                         <?php if ($view === 'mismatch'): ?>
-                            <th class="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Device Info</th>
-                            <th class="px-4 py-3 text-xs font-bold text-emerald-500 uppercase tracking-wider bg-emerald-500/5 border-l border-slate-200 dark:border-[#232b3d] border-r">IP Inventory Data</th>
-                            <th class="px-4 py-3 text-xs font-bold text-blue-500 uppercase tracking-wider bg-blue-500/5 border-r border-slate-200 dark:border-[#232b3d]">Computer Inventory Data</th>
+                            <th class="px-4 py-3">Device Info</th>
+                            <th class="px-4 py-3 text-light-primary dark:text-dark-primary bg-emerald-500/5 border-l border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60">IP Inventory Data</th>
+                            <th class="px-4 py-3 text-sky-600 dark:text-sky-400 bg-sky-500/5 border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60">Computer Inventory Data</th>
                         <?php else: ?>
-                            <th class="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">IP Inventory Data</th>
-                            <th class="px-4 py-3 text-xs font-bold text-emerald-500 uppercase tracking-wider bg-emerald-500/5 border-l border-slate-200 dark:border-[#232b3d] border-r">IP Owner (IP Inv)</th>
-                            <th class="px-4 py-3 text-xs font-bold text-blue-500 uppercase tracking-wider bg-blue-500/5 border-r border-slate-200 dark:border-[#232b3d]">Reported Owner (Comp Inv)</th>
+                            <th class="px-4 py-3">IP Inventory Data</th>
+                            <th class="px-4 py-3 text-light-primary dark:text-dark-primary bg-emerald-500/5 border-l border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60">IP Owner (IP Inv)</th>
+                            <th class="px-4 py-3 text-sky-600 dark:text-sky-400 bg-sky-500/5 border-r border-light-outline-variant/60 dark:border-dark-outline-variant/60">Reported Owner (Comp Inv)</th>
                         <?php endif; ?>
-                        <th class="px-4 py-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Action</th>
+                        <th class="px-4 py-3 text-right">Action</th>
                     </tr>
                 </thead>
 
                 <!-- BODY BASED ON VIEW -->
-                <tbody class="divide-y divide-[#232b3d]/50">
+                <tbody class="divide-y divide-light-outline-variant/40 dark:divide-dark-outline-variant/40 text-body-sm">
                     <?php if (empty($discrepancies)): ?>
                         <tr>
-                            <td colspan="4" class="px-6 py-12 text-center text-slate-500">
-                                <span class="material-symbols-outlined text-4xl mb-2 opacity-50">search_off</span>
+                            <td colspan="4" class="px-6 py-12 text-center text-light-outline dark:text-dark-outline">
+                                <span class="material-symbols-outlined text-4xl mb-2 opacity-60">search_off</span>
                                 <p>No discrepancies found matching your search.</p>
                             </td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($discrepancies as $row): ?>
-                            <tr class="hover:bg-white/5 transition-colors">
+                            <tr class="hover:bg-light-surface-container-high/40 dark:hover:bg-dark-surface-container-high/40 transition-colors">
                             
                             <?php if ($view === 'mismatch'): ?>
                                 <?php 
@@ -588,66 +606,66 @@ if ($is_ajax) {
                                     // Normalize MAC separators (colon vs dash) before highlighting
                                     $mac_diff = str_replace(':', '-', trim($row['ip_inv_mac'])) !== str_replace(':', '-', trim($row['comp_inv_mac']));
                                 ?>
-                                <td class="px-4 py-4 align-top">
-                                    <div class="font-bold text-slate-900 dark:text-white text-sm"><?= htmlspecialchars($row['control_number']) ?></div>
-                                    <div class="text-xs text-slate-400 mt-0.5"><?= htmlspecialchars($row['end_user']) ?></div>
+                                <td class="px-4 py-3.5 align-top">
+                                    <div class="font-semibold text-light-on-surface dark:text-dark-on-surface text-body-md font-mono"><?= htmlspecialchars($row['control_number']) ?></div>
+                                    <div class="text-body-sm text-light-outline dark:text-dark-outline mt-0.5"><?= htmlspecialchars($row['end_user']) ?></div>
                                 </td>
                                 
-                                <td class="px-4 py-4 align-top bg-emerald-500/5 border-l border-slate-200 dark:border-[#232b3d] border-r">
+                                <td class="px-4 py-3.5 align-top bg-emerald-500/5 border-l border-r border-light-outline-variant/40 dark:border-dark-outline-variant/40">
                                     <div class="flex flex-col gap-1">
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">IP:</span>
-                                            <span class="font-mono <?= $ip_diff ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">IP:</span>
+                                            <span class="font-mono <?= $ip_diff ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['ip_inv_ip'] ?: '--') ?>
                                             </span>
                                         </div>
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">MAC:</span>
-                                            <span class="font-mono <?= $mac_diff ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">MAC:</span>
+                                            <span class="font-mono <?= $mac_diff ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['ip_inv_mac'] ?: '--') ?>
                                             </span>
                                         </div>
                                     </div>
                                 </td>
                                 
-                                <td class="px-4 py-4 align-top bg-blue-500/5 border-r border-slate-200 dark:border-[#232b3d]">
+                                <td class="px-4 py-3.5 align-top bg-sky-500/5 border-r border-light-outline-variant/40 dark:border-dark-outline-variant/40">
                                     <div class="flex flex-col gap-1">
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">IP:</span>
-                                            <span class="font-mono <?= $ip_diff ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">IP:</span>
+                                            <span class="font-mono <?= $ip_diff ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['comp_inv_ip'] ?: '--') ?>
                                             </span>
                                         </div>
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">MAC:</span>
-                                            <span class="font-mono <?= $mac_diff ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">MAC:</span>
+                                            <span class="font-mono <?= $mac_diff ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['comp_inv_mac'] ?: '--') ?>
                                             </span>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td class="px-4 py-4 text-right align-middle">
-                                    <div class="flex flex-col gap-2 items-end">
-                                        <form method="POST" onsubmit="return confirm('Update COMPUTER INVENTORY with data from IP Inventory?');">
+                                <td class="px-4 py-3.5 text-right align-middle">
+                                    <div class="flex flex-col gap-1.5 items-end">
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Update COMPUTER INVENTORY with data from IP Inventory?">
                                             <?= getCsrfInput() ?>
                                             <input type="hidden" name="action" value="retain_ip">
                                             <input type="hidden" name="control_number" value="<?= htmlspecialchars($row['control_number']) ?>">
                                             <input type="hidden" name="ip_id" value="<?= htmlspecialchars($row['ip_id'] ?? '') ?>">
                                             <input type="hidden" name="comp_id" value="<?= htmlspecialchars($row['comp_id'] ?? '') ?>">
-                                            <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500 text-emerald-500 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold border border-emerald-500/20">
-                                                <span class="material-symbols-outlined text-[16px]">arrow_forward</span> Use IP Data
+                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-emerald-500/15 hover:bg-light-primary-container text-light-primary dark:text-dark-primary hover:text-light-on-primary-container transition-colors text-xs font-semibold border border-emerald-500/25">
+                                                <span class="material-symbols-outlined text-[15px]">arrow_forward</span> Use IP Data
                                             </button>
                                         </form>
                                         
-                                        <form method="POST" onsubmit="return confirm('Update IP INVENTORY with data from Computer Inventory?');">
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Update IP INVENTORY with data from Computer Inventory?">
                                             <?= getCsrfInput() ?>
                                             <input type="hidden" name="action" value="retain_computer">
                                             <input type="hidden" name="control_number" value="<?= htmlspecialchars($row['control_number']) ?>">
                                             <input type="hidden" name="ip_id" value="<?= htmlspecialchars($row['ip_id'] ?? '') ?>">
                                             <input type="hidden" name="comp_id" value="<?= htmlspecialchars($row['comp_id'] ?? '') ?>">
-                                            <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500 text-blue-500 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold border border-blue-500/20">
-                                                <span class="material-symbols-outlined text-[16px]">arrow_back</span> Use Comp Data
+                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-sky-500/15 hover:bg-sky-600 text-sky-600 dark:text-sky-400 hover:text-white transition-colors text-xs font-semibold border border-sky-500/25">
+                                                <span class="material-symbols-outlined text-[15px]">arrow_back</span> Use Comp Data
                                             </button>
                                         </form>
                                     </div>
@@ -659,78 +677,78 @@ if ($is_ajax) {
                                     $ip_match = (trim($row['ip_inv_ip']) === trim($row['comp_inv_ip']) && !empty(trim($row['ip_inv_ip'])));
                                     $mac_match = (trim($row['ip_inv_mac']) === trim($row['comp_inv_mac']) && !empty(trim($row['ip_inv_mac'])));
                                 ?>
-                                <td class="px-4 py-4 align-top">
+                                <td class="px-4 py-3.5 align-top">
                                     <div class="flex flex-col gap-1">
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">IP:</span>
-                                            <span class="font-mono <?= $ip_match ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">IP:</span>
+                                            <span class="font-mono <?= $ip_match ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['ip_inv_ip'] ?: '--') ?>
                                             </span>
                                         </div>
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">MAC:</span>
-                                            <span class="font-mono <?= $mac_match ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">MAC:</span>
+                                            <span class="font-mono <?= $mac_match ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['ip_inv_mac'] ?: '--') ?>
                                             </span>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td class="px-4 py-4 align-top bg-emerald-500/5 border-l border-slate-200 dark:border-[#232b3d] border-r">
-                                    <div class="font-bold text-slate-900 dark:text-white text-sm text-red-400"><?= htmlspecialchars($row['ip_cn']) ?></div>
-                                    <div class="text-[10px] text-slate-500 italic">Current IP Owner</div>
+                                <td class="px-4 py-3.5 align-top bg-emerald-500/5 border-l border-r border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                                    <div class="font-mono font-semibold text-light-error dark:text-dark-error text-body-md"><?= htmlspecialchars($row['ip_cn']) ?></div>
+                                    <div class="text-[11px] text-light-outline dark:text-dark-outline italic">Current IP Owner</div>
                                 </td>
 
-                                <td class="px-4 py-4 align-top bg-blue-500/5 border-r border-slate-200 dark:border-[#232b3d]">
+                                <td class="px-4 py-3.5 align-top bg-sky-500/5 border-r border-light-outline-variant/40 dark:border-dark-outline-variant/40">
                                     <div class="flex flex-col gap-1">
-                                        <div class="font-bold text-slate-900 dark:text-white text-sm text-emerald-400 mb-1"><?= htmlspecialchars($row['comp_cn']) ?></div>
-                                        <div class="text-xs text-slate-400 mb-2"><?= htmlspecialchars($row['comp_user']) ?></div>
+                                        <div class="font-mono font-semibold text-light-primary dark:text-dark-primary text-body-md mb-0.5"><?= htmlspecialchars($row['comp_cn']) ?></div>
+                                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5"><?= htmlspecialchars($row['comp_user']) ?></div>
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">IP:</span>
-                                            <span class="font-mono <?= $ip_match ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">IP:</span>
+                                            <span class="font-mono <?= $ip_match ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['comp_inv_ip'] ?: '--') ?>
                                             </span>
                                         </div>
                                         <div class="flex items-center gap-2 text-xs">
-                                            <span class="text-slate-500 w-8">MAC:</span>
-                                            <span class="font-mono <?= $mac_match ? 'text-amber-400 font-bold' : 'text-slate-300' ?>">
+                                            <span class="text-light-outline dark:text-dark-outline w-8">MAC:</span>
+                                            <span class="font-mono <?= $mac_match ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-light-on-surface dark:text-dark-on-surface' ?>">
                                                 <?= htmlspecialchars($row['comp_inv_mac'] ?: '--') ?>
                                             </span>
                                         </div>
                                     </div>
                                 </td>
 
-                                <td class="px-4 py-4 text-right align-middle">
-                                    <div class="flex flex-col gap-2 items-end">
-                                        <form method="POST" onsubmit="return confirm('Change IP Inventory owner to <?= htmlspecialchars($row['comp_cn']) ?>?');">
+                                <td class="px-4 py-3.5 text-right align-middle">
+                                    <div class="flex flex-col gap-1.5 items-end">
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Change IP Inventory owner to <?= htmlspecialchars($row['comp_cn']) ?>?">
                                             <?= getCsrfInput() ?>
                                             <input type="hidden" name="action" value="set_ip_owner">
                                             <input type="hidden" name="ip_id" value="<?= htmlspecialchars($row['ip_id']) ?>">
                                             <input type="hidden" name="comp_id" value="<?= htmlspecialchars($row['comp_id']) ?>">
                                             <input type="hidden" name="new_control_number" value="<?= htmlspecialchars($row['comp_cn']) ?>">
-                                            <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500 text-emerald-500 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold border border-emerald-500/20" title="Transfer IP to <?= htmlspecialchars($row['comp_cn']) ?>">
-                                                <span class="material-symbols-outlined text-[16px]">sync_alt</span> IP Owner to <?= htmlspecialchars($row['comp_cn']) ?>
+                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-emerald-500/15 hover:bg-light-primary-container text-light-primary dark:text-dark-primary hover:text-light-on-primary-container transition-colors text-xs font-semibold border border-emerald-500/25" title="Transfer IP to <?= htmlspecialchars($row['comp_cn']) ?>">
+                                                <span class="material-symbols-outlined text-[15px]">sync_alt</span> IP Owner to <?= htmlspecialchars($row['comp_cn']) ?>
                                             </button>
                                         </form>
                                         
-                                        <form method="POST" onsubmit="return confirm('Fully overwrite IP Inventory data with Computer Inventory data (CN, User, Dept, MAC)?');">
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Fully overwrite IP Inventory data with Computer Inventory data (CN, User, Dept, MAC)?">
                                             <?= getCsrfInput() ?>
                                             <input type="hidden" name="action" value="transfer_comp_to_ip">
                                             <input type="hidden" name="comp_id" value="<?= htmlspecialchars($row['comp_id']) ?>">
                                             <input type="hidden" name="ip_id" value="<?= htmlspecialchars($row['ip_id']) ?>">
-                                            <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500 text-indigo-500 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold border border-indigo-500/20" title="Overwrite IP Data with Comp Data">
-                                                <span class="material-symbols-outlined text-[16px]">file_copy</span> Sync Data to IP
+                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-indigo-500/15 hover:bg-indigo-600 text-indigo-600 dark:text-indigo-400 hover:text-white transition-colors text-xs font-semibold border border-indigo-500/25" title="Overwrite IP Data with Comp Data">
+                                                <span class="material-symbols-outlined text-[15px]">file_copy</span> Sync Data to IP
                                             </button>
                                         </form>
 
-                                        <form method="POST" onsubmit="return confirm('Change Computer Inventory CN to <?= htmlspecialchars($row['ip_cn']) ?>? This is rare.');">
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Change Computer Inventory CN to <?= htmlspecialchars($row['ip_cn']) ?>? This is rare.">
                                             <?= getCsrfInput() ?>
                                             <input type="hidden" name="action" value="update_comp_cn">
                                             <input type="hidden" name="comp_id" value="<?= htmlspecialchars($row['comp_id']) ?>">
                                             <input type="hidden" name="ip_id" value="<?= htmlspecialchars($row['ip_id']) ?>">
                                             <input type="hidden" name="new_control_number" value="<?= htmlspecialchars($row['ip_cn']) ?>">
-                                            <button type="submit" class="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500 text-blue-500 hover:text-slate-900 dark:hover:text-white transition-all text-xs font-bold border border-blue-500/20 opacity-50 hover:opacity-100">
-                                                <span class="material-symbols-outlined text-[16px]">edit_note</span> Update Comp CN
+                                            <button type="submit" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-sky-500/15 hover:bg-sky-600 text-sky-600 dark:text-sky-400 hover:text-white transition-colors text-xs font-semibold border border-sky-500/25 opacity-75 hover:opacity-100">
+                                                <span class="material-symbols-outlined text-[15px]">edit_note</span> Update Comp CN
                                             </button>
                                         </form>
                                     </div>
@@ -746,35 +764,32 @@ if ($is_ajax) {
         
         <!-- Bottom Pagination -->
         <?php if ($total_pages > 1): ?>
-            <div class="px-6 py-4 border-t border-slate-200 dark:border-[#232b3d] flex items-center justify-between bg-white dark:bg-[#1a2130]">
-                <div class="text-xs text-slate-500">
-                    Showing <span class="font-bold text-slate-900 dark:text-white"><?= $offset + 1 ?></span> to <span
-                        class="font-bold text-slate-900 dark:text-white"><?= min($offset + $limit, $total_items) ?></span> of <span
-                        class="font-bold text-slate-900 dark:text-white"><?= $total_items ?></span> results
+            <div class="px-5 py-3.5 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                <div class="text-body-sm text-light-outline dark:text-dark-outline">
+                    Showing <span class="font-semibold text-light-on-surface dark:text-dark-on-surface"><?= $offset + 1 ?></span> to <span
+                        class="font-semibold text-light-on-surface dark:text-dark-on-surface"><?= min($offset + $limit, $total_items) ?></span> of <span
+                        class="font-semibold text-light-on-surface dark:text-dark-on-surface"><?= $total_items ?></span> results
                 </div>
-                <div class="flex items-center gap-2">
-                    <!-- Helper for pagination links to include search term -->
+                <div class="flex items-center gap-1.5">
                     <?php 
                         $base_link = "?view=$view&limit=$limit";
                         if ($search) $base_link .= "&search=" . urlencode($search);
                     ?>
-                    
                     <a href="<?= $base_link ?>&page=1"
-                        class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-50' : '' ?>"
+                        class="p-1.5 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>"
                         title="First Page">
                         <span class="material-symbols-outlined text-[18px]">first_page</span>
                     </a>
                     <a href="<?= $base_link ?>&page=<?= max(1, $page - 1) ?>"
-                        class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-50' : '' ?>">
+                        class="p-1.5 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>">
                         <span class="material-symbols-outlined text-[18px]">chevron_left</span>
                     </a>
-                    
                     <a href="<?= $base_link ?>&page=<?= min($total_pages, $page + 1) ?>"
-                        class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-50' : '' ?>">
+                        class="p-1.5 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>">
                         <span class="material-symbols-outlined text-[18px]">chevron_right</span>
                     </a>
                     <a href="<?= $base_link ?>&page=<?= $total_pages ?>"
-                        class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-50' : '' ?>"
+                        class="p-1.5 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>"
                         title="Last Page">
                         <span class="material-symbols-outlined text-[18px]">last_page</span>
                     </a>

@@ -88,9 +88,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars(ucfirst($mode)) ?> - <?= APP_NAME ?></title>
     <link rel="icon" type="image/svg+xml" href="<?= BASE_URL ?>/assets/favicon.svg">
+    <script>
+        if (localStorage.getItem('theme') === 'light') {
+            document.documentElement.classList.remove('dark');
+        }
+    </script>
     <!-- Tailwind CSS (Offline / Local Intranet) -->
     <script src="<?= BASE_URL ?>/assets/js/tailwind.js"></script>
-
     <!-- Local Fonts (Inter & Material Symbols Outlined) -->
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/fonts.css">
     <script>
@@ -99,12 +103,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             theme: {
                 extend: {
                     colors: {
-                        background: '#0a0c12',
-                        surface: '#1a2130',
-                        primary: '#10b981',
+                        'light-primary': '#006C49',
+                        'light-on-primary': '#FFFFFF',
+                        'light-primary-container': '#10B981',
+                        'light-on-primary-container': '#00422B',
+                        'light-secondary': '#376850',
+                        'light-secondary-container': '#B7EBCE',
+                        'light-error': '#BA1A1A',
+                        'light-error-container': '#FFDAD6',
+                        'light-on-error-container': '#93000A',
+                        'light-background': '#F8F9FF',
+                        'light-on-background': '#151C26',
+                        'light-surface': '#F8F9FF',
+                        'light-surface-container-lowest': '#FFFFFF',
+                        'light-surface-container-low': '#EFF4FF',
+                        'light-surface-container': '#E7EEFD',
+                        'light-surface-container-high': '#E2E8F7',
+                        'light-on-surface': '#151C26',
+                        'light-on-surface-variant': '#3C4A42',
+                        'light-outline': '#6C7A71',
+                        'light-outline-variant': '#BBCABF',
+                        'dark-primary': '#4EDEA3',
+                        'dark-on-primary': '#003824',
+                        'dark-primary-container': '#10B981',
+                        'dark-on-primary-container': '#00422B',
+                        'dark-error': '#FFB4AB',
+                        'dark-error-container': '#93000A',
+                        'dark-on-error-container': '#FFDAD6',
+                        'dark-background': '#0D141E',
+                        'dark-on-background': '#DCE3F1',
+                        'dark-surface': '#0D141E',
+                        'dark-surface-container-lowest': '#080F18',
+                        'dark-surface-container-low': '#151C26',
+                        'dark-surface-container': '#19202A',
+                        'dark-surface-container-high': '#232A35',
+                        'dark-on-surface': '#DCE3F1',
+                        'dark-on-surface-variant': '#BBCABF',
+                        'dark-outline': '#86948A',
+                        'dark-outline-variant': '#3C4A42',
+                    },
+                    borderRadius: {
+                        'sm': '4px',
+                        'DEFAULT': '8px',
+                        'md': '12px',
+                        'lg': '16px',
+                        'xl': '24px',
+                        'full': '9999px',
+                    },
+                    spacing: {
+                        'gutter-xs': '4px',
+                        'gutter-sm': '8px',
+                        'gutter-md': '16px',
+                        'gutter-lg': '24px',
                     },
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
+                        'display': ['Inter', 'sans-serif'],
+                        'headline': ['Inter', 'sans-serif'],
+                        'title': ['Inter', 'sans-serif'],
+                        'body': ['Inter', 'sans-serif'],
+                        'label': ['Inter', 'sans-serif'],
+                        'mono': ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
                     }
                 }
             }
@@ -112,150 +170,168 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </script>
 </head>
 
-<body class="bg-background text-slate-200 flex items-center justify-center min-h-screen p-4">
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased flex items-center justify-center min-h-screen p-gutter-md">
 
     <div class="w-full max-w-md">
-        <div class="text-center mb-10">
-            <div class="inline-flex items-center justify-center size-12 rounded-xl bg-primary/10 text-primary mb-4">
-                <span class="material-symbols-outlined text-2xl">hub</span>
+        <div class="text-center mb-8">
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary mb-4">
+                <span class="material-symbols-outlined text-[24px]">hub</span>
             </div>
-            <h1 class="text-2xl font-bold text-white"><?= APP_NAME ?></h1>
-            <p class="text-sm text-slate-500 mt-2">
+            <h1 class="font-headline text-[24px] leading-8 font-bold tracking-tight text-light-on-surface dark:text-dark-on-surface"><?= APP_NAME ?></h1>
+            <p class="text-[13px] text-light-outline dark:text-dark-outline mt-1.5">
                 <?php if ($mode === 'register'): ?>
                     Create a new account
                 <?php elseif ($mode === 'forgot'): ?>
                     Reset your password
                 <?php else: ?>
-                    Sign in to access the unified dashboard
+                    Sign in to access the unified network management workspace
                 <?php endif; ?>
             </p>
         </div>
 
-        <div class="bg-surface border border-[#232b3d] rounded-2xl p-8 shadow-2xl">
+        <div class="bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-6 sm:p-8 shadow-sm">
             <?php if ($error): ?>
-                <div
-                    class="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold text-center">
-                    <?= htmlspecialchars($error) ?>
+                <div class="mb-5 px-3.5 py-2.5 rounded bg-light-error-container/60 dark:bg-dark-error-container/40 border border-light-error/30 dark:border-dark-error/30 text-light-on-error-container dark:text-dark-error text-xs font-semibold flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[16px] shrink-0">error</span>
+                    <span><?= htmlspecialchars($error) ?></span>
                 </div>
             <?php elseif (!$pdo): ?>
-                <div
-                    class="mb-6 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-bold text-center">
-                    Database is offline: <?= defined('DB_ERROR') ? htmlspecialchars(DB_ERROR) : 'Unknown error' ?>
+                <div class="mb-5 px-3.5 py-2.5 rounded bg-light-error-container/60 dark:bg-dark-error-container/40 border border-light-error/30 dark:border-dark-error/30 text-light-on-error-container dark:text-dark-error text-xs font-semibold flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[16px] shrink-0">database</span>
+                    <span>Database is offline: <?= defined('DB_ERROR') ? htmlspecialchars(DB_ERROR) : 'Unknown error' ?></span>
                 </div>
             <?php endif; ?>
 
             <?php if ($success): ?>
-                <div
-                    class="mb-6 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-xs font-bold text-center">
-                    <?= htmlspecialchars($success) ?>
+                <div class="mb-5 px-3.5 py-2.5 rounded bg-emerald-500/15 border border-emerald-500/30 text-light-primary dark:text-dark-primary text-xs font-semibold flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[16px] shrink-0">check_circle</span>
+                    <span><?= htmlspecialchars($success) ?></span>
                 </div>
             <?php endif; ?>
 
+            <?php
+            $inputCls = 'w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded px-3.5 py-2.5 text-sm text-light-on-surface dark:text-dark-on-surface placeholder-light-outline dark:placeholder-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary transition-colors';
+            $labelCls = 'block text-xs font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5';
+            $btnCls   = 'w-full bg-light-primary-container hover:opacity-90 text-light-on-primary-container font-semibold text-sm py-2.5 px-4 rounded transition-opacity flex items-center justify-center gap-2';
+            ?>
+
             <?php if ($mode === 'login'): ?>
                 <!-- Login Form -->
-                <form method="POST" class="space-y-5">
+                <form method="POST" class="space-y-4">
                     <input type="hidden" name="action" value="login">
                     <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Username</label>
-                        <input type="text" name="username" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none"
-                            placeholder="Enter your username">
+                        <label class="<?= $labelCls ?>">Username</label>
+                        <input type="text" name="username" required autofocus class="<?= $inputCls ?>" placeholder="Enter your username">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Password</label>
-                        <input type="password" name="password" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none"
-                            placeholder="••••••••">
+                        <label class="<?= $labelCls ?>">Password</label>
+                        <div class="relative">
+                            <input type="password" name="password" required class="<?= $inputCls ?> pr-10" placeholder="Enter your password">
+                            <button type="button" data-toggle-password class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface" title="Toggle password visibility">
+                                <span class="material-symbols-outlined text-[18px]">visibility</span>
+                            </button>
+                        </div>
                     </div>
-                    <button type="submit"
-                        class="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20">
+                    <button type="submit" class="<?= $btnCls ?>">
+                        <span class="material-symbols-outlined text-[18px]">login</span>
                         Sign In
                     </button>
                 </form>
 
-                <div class="mt-6 flex items-center justify-between text-xs">
-                    <a href="?mode=forgot" class="text-slate-500 hover:text-primary transition-colors">Forgot Password?</a>
-                    <a href="?mode=register" class="text-primary hover:text-primary/80 transition-colors font-bold">Create
-                        Account</a>
+                <div class="mt-5 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between text-xs">
+                    <a href="?mode=forgot" class="text-light-outline dark:text-dark-outline hover:text-light-primary dark:hover:text-dark-primary transition-colors">Forgot Password?</a>
+                    <a href="?mode=register" class="text-light-primary dark:text-dark-primary hover:underline font-semibold">Create Account</a>
                 </div>
 
             <?php elseif ($mode === 'register'): ?>
                 <!-- Registration Form -->
-                <form method="POST" class="space-y-4">
+                <form method="POST" class="space-y-3.5">
                     <input type="hidden" name="action" value="register">
                     <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Username</label>
-                        <input type="text" name="username" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none">
+                        <label class="<?= $labelCls ?>">Username</label>
+                        <input type="text" name="username" required autofocus class="<?= $inputCls ?>">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Email</label>
-                        <input type="email" name="email" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none">
+                        <label class="<?= $labelCls ?>">Email</label>
+                        <input type="email" name="email" required class="<?= $inputCls ?>">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Full
-                            Name</label>
-                        <input type="text" name="full_name"
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none">
+                        <label class="<?= $labelCls ?>">Full Name</label>
+                        <input type="text" name="full_name" class="<?= $inputCls ?>">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Password</label>
-                        <input type="password" name="password" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none">
+                        <label class="<?= $labelCls ?>">Password</label>
+                        <div class="relative">
+                            <input type="password" name="password" required class="<?= $inputCls ?> pr-10">
+                            <button type="button" data-toggle-password class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface" title="Toggle password visibility">
+                                <span class="material-symbols-outlined text-[18px]">visibility</span>
+                            </button>
+                        </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Confirm
-                            Password</label>
-                        <input type="password" name="confirm_password" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none">
+                        <label class="<?= $labelCls ?>">Confirm Password</label>
+                        <div class="relative">
+                            <input type="password" name="confirm_password" required class="<?= $inputCls ?> pr-10">
+                            <button type="button" data-toggle-password class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface" title="Toggle password visibility">
+                                <span class="material-symbols-outlined text-[18px]">visibility</span>
+                            </button>
+                        </div>
                     </div>
-                    <button type="submit"
-                        class="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20">
+                    <button type="submit" class="<?= $btnCls ?> mt-2">
+                        <span class="material-symbols-outlined text-[18px]">person_add</span>
                         Create Account
                     </button>
                 </form>
 
-                <div class="mt-6 text-center text-xs">
-                    <a href="?mode=login" class="text-slate-500 hover:text-primary transition-colors">Already have an
-                        account? <span class="font-bold">Sign In</span></a>
+                <div class="mt-5 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant text-center text-xs">
+                    <a href="?mode=login" class="text-light-outline dark:text-dark-outline hover:text-light-primary dark:hover:text-dark-primary transition-colors">Already have an account? <span class="font-semibold text-light-primary dark:text-dark-primary">Sign In</span></a>
                 </div>
 
             <?php else: // forgot password ?>
                 <!-- Forgot Password Form -->
-                <form method="POST" class="space-y-5">
+                <form method="POST" class="space-y-4">
                     <input type="hidden" name="action" value="forgot">
                     <input type="hidden" name="csrf_token" value="<?= generateCsrfToken() ?>">
                     <div>
-                        <label class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Username</label>
-                        <input type="text" name="username" required
-                            class="w-full bg-[#0a0c12] border border-[#232b3d] rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none"
-                            placeholder="Enter your username">
+                        <label class="<?= $labelCls ?>">Username</label>
+                        <input type="text" name="username" required autofocus class="<?= $inputCls ?>" placeholder="Enter your username">
                     </div>
-                    <p class="text-xs text-slate-500">Please contact your system administrator to reset your password.</p>
-                    <button type="submit"
-                        class="w-full bg-primary hover:bg-primary/90 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20">
+                    <p class="text-xs text-light-outline dark:text-dark-outline">Please contact your system administrator to reset your password.</p>
+                    <button type="submit" class="<?= $btnCls ?>">
+                        <span class="material-symbols-outlined text-[18px]">lock_reset</span>
                         Request Reset
                     </button>
                 </form>
 
-                <div class="mt-6 text-center text-xs">
-                    <a href="?mode=login" class="text-slate-500 hover:text-primary transition-colors">Back to <span
-                            class="font-bold">Sign In</span></a>
+                <div class="mt-5 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant text-center text-xs">
+                    <a href="?mode=login" class="text-light-outline dark:text-dark-outline hover:text-light-primary dark:hover:text-dark-primary transition-colors">Back to <span class="font-semibold text-light-primary dark:text-dark-primary">Sign In</span></a>
                 </div>
             <?php endif; ?>
         </div>
 
-        <p class="text-center text-xs text-slate-500 mt-8 flex items-center justify-center gap-2">
+        <p class="text-center text-xs text-light-outline dark:text-dark-outline mt-6 flex items-center justify-center gap-2">
             <span>&copy; <?= date('Y') ?> IHOMS-MIKE. All rights reserved.</span>
-            <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-slate-100 dark:bg-[#1a2130] text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-[#232b3d]">
+            <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline-variant">
                 <?= $pdo ? getAppVersion($pdo) : 'v1.16.0' ?>
             </span>
         </p>
     </div>
 
+    <script>
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('[data-toggle-password]');
+            if (!btn) return;
+            var wrap = btn.parentElement;
+            var input = wrap ? wrap.querySelector('input') : null;
+            if (!input) return;
+            var isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            var icon = btn.querySelector('.material-symbols-outlined');
+            if (icon) icon.textContent = isHidden ? 'visibility_off' : 'visibility';
+        });
+    </script>
 </body>
 
 </html>

@@ -106,6 +106,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
+$isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');
+if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json');
+    $ok = empty($error_msg);
+    echo json_encode([
+        'ok' => $ok,
+        'message' => $ok ? ($success_msg ?: 'Saved successfully.') : $error_msg,
+    ]);
+    exit;
+}
+
 // Fetch Users
 $users = $pdo->query("SELECT * FROM users ORDER BY created_at DESC")->fetchAll();
 
@@ -114,44 +125,218 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
-    <header
-        class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-6 mb-8 flex flex-col md:flex-row items-start md:items-end justify-between gap-4 sticky top-0 bg-slate-50 dark:bg-background-dark z-20 border-b border-slate-200 dark:border-[#232b3d]">
+<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
         <div>
-            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Settings</h2>
-            <p class="text-sm text-slate-500 mt-1">Manage users and system configuration.</p>
+            <div class="flex items-center gap-gutter-sm mb-1">
+                <span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-primary dark:text-dark-primary uppercase">Administration</span>
+            </div>
+            <h1 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Settings</h1>
+            <p class="font-body text-body-md text-light-outline dark:text-dark-outline mt-0.5">Manage user accounts, role permissions, and system configuration.</p>
         </div>
-        <button onclick="toggleModal('addUserModal')"
-            class="flex items-center justify-center rounded-lg h-9 px-4 bg-primary text-white hover:bg-primary/90 transition-colors text-xs font-bold shadow-lg shadow-primary/20">
-            <span class="material-symbols-outlined text-[18px] mr-2">person_add</span> Add User
+        <button type="button" onclick="toggleInlinePanel('addUserPanel')"
+            class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer transition-all">
+            <span class="material-symbols-outlined text-title-md">person_add</span>
+            <span>Add User</span>
         </button>
     </header>
 
     <?php if ($success_msg): ?>
-        <div
-            class="mb-6 bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 p-4 rounded-xl text-sm font-medium flex items-center gap-3">
-            <span class="material-symbols-outlined">check_circle</span>
-            <?= htmlspecialchars($success_msg) ?>
+        <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
-        <div
-            class="mb-6 bg-red-500/10 border border-red-500/20 text-red-500 p-4 rounded-xl text-sm font-medium flex items-center gap-3">
-            <span class="material-symbols-outlined">error</span>
-            <?= htmlspecialchars($error_msg) ?>
+        <div class="p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md">error</span>
+                <span><?= htmlspecialchars($error_msg) ?></span>
+            </div>
+            <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>
     <?php endif; ?>
 
+    <!-- AJAX Toast -->
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
+        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
+    </div>
+
+    <?php
+    $sfc = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary';
+    $slbl = 'font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant';
+    $available_modules = [
+        'routers'        => 'Routers',
+        'switches'       => 'Switches',
+        'ips'            => 'IP Addresses',
+        'computers'      => 'Computers',
+        'firewall'       => 'Firewall',
+        'office'         => 'MS Office',
+        'reconciliation' => 'Compare & Sync',
+        'ics'            => 'ICS Inventory',
+        'pabx'           => 'PABX Directory',
+        'ihoms_links'    => 'IS Links',
+        'printers'       => 'Printers',
+        'queueing_tv'    => 'Queueing TV',
+        'logs'           => 'Audit Logs',
+        'changelog'      => 'Changelog',
+        'reports'        => 'Reports',
+    ];
+    ?>
+
+    <!-- Inline AJAX Panel 1: Add User -->
+    <section id="addUserPanel" data-panel-group="settings" aria-labelledby="inline-add-user-heading"
+        class="hsnm-inline-panel hidden rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">person_add</span>
+                <h2 id="inline-add-user-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Add User</h2>
+            </div>
+            <button type="button" data-close-panel="addUserPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col gap-gutter-md">
+            <input type="hidden" name="action" value="add_user">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $slbl ?>">Username <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="username" required class="<?= $sfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $slbl ?>">Full Name</span><input type="text" name="full_name" class="<?= $sfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $slbl ?>">Email</span><input type="email" name="email" class="<?= $sfc ?>"></label>
+                <div class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $slbl ?>">Password <span class="text-light-error dark:text-dark-error">*</span></span>
+                    <div class="relative">
+                        <input type="password" name="password" id="add_user_pass" required class="<?= $sfc ?> pr-10 font-mono">
+                        <button type="button" data-toggle-password="add_user_pass" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"><span class="material-symbols-outlined text-[18px]">visibility</span></button>
+                    </div>
+                </div>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $slbl ?>">Role</span>
+                    <select name="role" class="<?= $sfc ?> cursor-pointer">
+                        <option value="viewer">Viewer</option>
+                        <option value="editor">Editor</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </label>
+            </div>
+            <div>
+                <p class="<?= $slbl ?> mb-gutter-xs">Module Access</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    <?php foreach ($available_modules as $key => $label): ?>
+                        <label class="flex items-center gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">
+                            <input type="checkbox" name="modules[]" value="<?= $key ?>" checked class="rounded bg-light-surface-container dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary">
+                            <span><?= $label ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="addUserPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Create User</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 2: Edit User -->
+    <section id="editUserPanel" data-panel-group="settings" data-inline-edit-panel aria-labelledby="inline-edit-user-heading"
+        class="hsnm-inline-panel hidden rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">edit</span>
+                <h2 id="inline-edit-user-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Edit User</h2>
+                <span id="editUserBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-light-primary dark:text-dark-primary"></span>
+            </div>
+            <button type="button" data-close-panel="editUserPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form data-reset-on-success="false" class="flex flex-col gap-gutter-md">
+            <input type="hidden" name="action" value="edit_user">
+            <input type="hidden" name="user_id" id="edit_user_id">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $slbl ?>">Username <span class="text-light-error dark:text-dark-error">*</span></span><input type="text" name="username" id="edit_username" required class="<?= $sfc ?> font-mono"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $slbl ?>">Full Name</span><input type="text" name="full_name" id="edit_full_name" class="<?= $sfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs"><span class="<?= $slbl ?>">Email</span><input type="email" name="email" id="edit_email" class="<?= $sfc ?>"></label>
+                <label class="flex flex-col gap-gutter-xs">
+                    <span class="<?= $slbl ?>">Role</span>
+                    <select name="role" id="edit_role" class="<?= $sfc ?> cursor-pointer">
+                        <option value="viewer">Viewer</option>
+                        <option value="editor">Editor</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </label>
+            </div>
+            <div>
+                <p class="<?= $slbl ?> mb-gutter-xs">Module Access</p>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    <?php foreach ($available_modules as $key => $label): ?>
+                        <label class="flex items-center gap-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant cursor-pointer">
+                            <input type="checkbox" name="modules[]" value="<?= $key ?>" id="edit_module_<?= $key ?>" class="rounded bg-light-surface-container dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary">
+                            <span><?= $label ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <label class="flex items-center gap-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface cursor-pointer w-fit">
+                <input type="checkbox" name="is_active" id="edit_is_active" class="rounded bg-light-surface-container dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary">
+                <span>Active Account</span>
+            </label>
+            <div class="flex justify-end gap-gutter-sm pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                <button type="button" data-close-panel="editUserPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Update User</button>
+            </div>
+        </form>
+    </section>
+
+    <!-- Inline AJAX Panel 3: Reset Password -->
+    <section id="passwordUserPanel" data-panel-group="settings" aria-labelledby="inline-pw-user-heading"
+        class="hsnm-inline-panel hidden rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-sky-500/60 p-gutter-lg">
+        <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <div class="flex items-center gap-gutter-sm">
+                <span class="material-symbols-outlined text-title-md text-sky-500">key</span>
+                <h2 id="inline-pw-user-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Reset User Password</h2>
+                <span id="pwUserBadge" class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-body-sm text-sky-500"></span>
+            </div>
+            <button type="button" data-close-panel="passwordUserPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+        <div data-panel-error class="hidden mb-gutter-md p-3 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 border border-light-error dark:border-dark-error text-light-error dark:text-dark-error font-body text-body-md"></div>
+        <form method="POST" data-ajax-form class="flex flex-col sm:flex-row sm:items-end gap-gutter-md">
+            <input type="hidden" name="action" value="reset_password">
+            <input type="hidden" name="user_id" id="password_user_id">
+            <div class="flex-1 flex flex-col gap-gutter-xs">
+                <span class="<?= $slbl ?>">New Password <span class="text-light-error dark:text-dark-error">*</span></span>
+                <div class="relative">
+                    <input type="password" name="new_password" id="reset_new_pass" placeholder="Enter new password" required class="<?= $sfc ?> pr-10 font-mono">
+                    <button type="button" data-toggle-password="reset_new_pass" aria-label="Show or hide password" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer"><span class="material-symbols-outlined text-[18px]">visibility</span></button>
+                </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm shrink-0">
+                <button type="button" data-close-panel="passwordUserPanel" class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">Cancel</button>
+                <button type="submit" class="px-gutter-lg py-2 rounded bg-light-primary-container text-light-on-primary-container hover:brightness-105 font-label text-label-lg cursor-pointer">Reset Password</button>
+            </div>
+        </form>
+    </section>
+
     <!-- User Management Table -->
-    <div
-        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl overflow-hidden shadow-sm">
-        <div class="px-6 py-4 border-b border-slate-200 dark:border-[#232b3d]">
-            <h3 class="font-bold text-slate-900 dark:text-white text-sm">User Management</h3>
+    <div data-hsnm-refresh="table"
+        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
+        <div class="px-gutter-md py-3 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
+            <h3 class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">User Management</h3>
         </div>
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-white dark:bg-[#1a2130] border-b border-slate-200 dark:border-[#232b3d]">
+                    <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
                         <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Username</th>
                         <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Full Name</th>
                         <th class="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Email</th>
@@ -189,23 +374,25 @@ require_once '../../includes/sidebar.php';
                             <td class="px-6 py-4 text-sm text-slate-500 font-mono">
                                 <?= $user['last_login'] ? date('M d, Y H:i', strtotime($user['last_login'])) : 'Never' ?>
                             </td>
-                            <td class="px-6 py-4 text-right flex items-center justify-end gap-2">
-                                <button onclick='openEditModal(<?= json_encode($user) ?>)'
-                                    class="p-2 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg"><span
-                                        class="material-symbols-outlined text-[20px]">edit</span></button>
-                                <button onclick='openPasswordModal(<?= $user["id"] ?>)'
-                                    class="p-2 hover:bg-blue-500/10 hover:text-blue-500 text-slate-500 rounded-lg"
-                                    title="Reset Password"><span
-                                        class="material-symbols-outlined text-[20px]">key</span></button>
-                                <?php if ($user['id'] != $_SESSION['user_id']): ?>
-                                    <form method="POST" onsubmit="return confirm('Delete user?');">
-                                        <input type="hidden" name="action" value="delete_user">
-                                        <input type="hidden" name="user_id" value="<?= $user['id'] ?>">
-                                        <button
-                                            class="p-2 hover:bg-red-500/10 hover:text-red-500 text-slate-500 rounded-lg"><span
-                                                class="material-symbols-outlined text-[20px]">delete</span></button>
-                                    </form>
-                                <?php endif; ?>
+                            <td class="px-6 py-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1 text-light-outline dark:text-dark-outline">
+                                    <button type="button" onclick='openEditModal(<?= htmlspecialchars(json_encode($user), ENT_QUOTES) ?>)' title="Edit User"
+                                        class="p-1.5 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-primary dark:hover:text-dark-primary cursor-pointer"><span
+                                            class="material-symbols-outlined text-title-sm">edit</span></button>
+                                    <button type="button" onclick='openPasswordModal(<?= $user["id"] ?>, "<?= htmlspecialchars($user["username"], ENT_QUOTES) ?>")'
+                                        class="p-1.5 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-sky-500 cursor-pointer"
+                                        title="Reset Password"><span
+                                            class="material-symbols-outlined text-title-sm">key</span></button>
+                                    <?php if ($user['id'] != $_SESSION['user_id']): ?>
+                                        <form method="POST" data-ajax-form data-ajax-confirm="Delete user <?= htmlspecialchars($user['username'], ENT_QUOTES) ?>?" data-reset-on-success="false" data-close-on-success="false" class="inline">
+                                            <input type="hidden" name="action" value="delete_user">
+                                            <input type="hidden" name="user_id" value="<?= $user['id'] ?>">
+                                            <button type="submit" title="Delete User"
+                                                class="p-1.5 rounded hover:bg-light-error-container/30 dark:hover:bg-dark-error-container/30 hover:text-light-error dark:hover:text-dark-error cursor-pointer"><span
+                                                    class="material-symbols-outlined text-title-sm">delete</span></button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -215,172 +402,24 @@ require_once '../../includes/sidebar.php';
     </div>
 </div>
 
-<!-- Add User Modal -->
-<div id="addUserModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('addUserModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Add User</h3>
-            <form method="POST">
-                <input type="hidden" name="action" value="add_user">
-                <div class="space-y-4">
-                    <input type="text" name="username" placeholder="Username" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="email" name="email" placeholder="Email"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="full_name" placeholder="Full Name"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="password" name="password" placeholder="Password" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <select name="role"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                        <option value="viewer">Viewer</option>
-                        <option value="editor">Editor</option>
-                        <option value="admin">Admin</option>
-                    </select>
-
-                    <div class="space-y-2">
-                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">Module
-                            Access</label>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <?php
-                            $available_modules = [
-                                'routers'        => 'Routers',
-                                'switches'       => 'Switches',
-                                'ips'            => 'IP Addresses',
-                                'computers'      => 'Computers',
-                                'firewall'       => 'Firewall',
-                                'office'         => 'MS Office',
-                                'reconciliation' => 'Compare & Sync',
-                                'ics'            => 'ICS Inventory',
-                                'pabx'           => 'PABX Directory',
-                                'ihoms_links'    => 'IS Links',
-                                'printers'       => 'Printers',
-                                'queueing_tv'    => 'Queueing TV',
-                                'logs'           => 'Audit Logs',
-                                'changelog'      => 'Changelog',
-                                'reports'        => 'Reports',
-                            ];
-                            foreach ($available_modules as $key => $label): ?>
-                                <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-                                    <input type="checkbox" name="modules[]" value="<?= $key ?>" checked
-                                        class="rounded bg-slate-50 dark:bg-[#101622] border-slate-200 dark:border-[#232b3d] text-primary focus:ring-primary">
-                                    <?= $label ?>
-                                </label>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('addUserModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Create</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Edit User Modal -->
-<div id="editUserModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('editUserModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Edit User</h3>
-            <form method="POST">
-                <input type="hidden" name="action" value="edit_user">
-                <input type="hidden" name="user_id" id="edit_user_id">
-                <div class="space-y-4">
-                    <input type="text" name="username" id="edit_username" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="email" name="email" id="edit_email"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <input type="text" name="full_name" id="edit_full_name"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                    <select name="role" id="edit_role"
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                        <option value="viewer">Viewer</option>
-                        <option value="editor">Editor</option>
-                        <option value="admin">Admin</option>
-                    </select>
-
-                    <div class="space-y-2">
-                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300">Module
-                            Access</label>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <?php foreach ($available_modules as $key => $label): ?>
-                                <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-                                    <input type="checkbox" name="modules[]" value="<?= $key ?>" id="edit_module_<?= $key ?>"
-                                        class="rounded bg-slate-50 dark:bg-[#101622] border-slate-200 dark:border-[#232b3d] text-primary focus:ring-primary">
-                                    <?= $label ?>
-                                </label>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                    <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                        <input type="checkbox" name="is_active" id="edit_is_active"
-                            class="rounded bg-slate-50 dark:bg-[#101622] border-slate-200 dark:border-[#232b3d] text-primary focus:ring-primary">
-                        <span>Active</span>
-                    </label>
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('editUserModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Update</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Reset Password Modal -->
-<div id="passwordModal" class="hidden fixed inset-0 z-50 overflow-y-auto" role="dialog">
-    <div class="flex items-center justify-center min-h-screen px-4">
-        <div class="fixed inset-0 bg-background-dark/80 backdrop-blur-sm" onclick="toggleModal('passwordModal')"></div>
-        <div
-            class="relative bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Reset Password</h3>
-            <form method="POST">
-                <input type="hidden" name="action" value="reset_password">
-                <input type="hidden" name="user_id" id="password_user_id">
-                <div class="space-y-4">
-                    <input type="password" name="new_password" placeholder="New Password" required
-                        class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-4 py-2.5">
-                </div>
-                <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="toggleModal('passwordModal')"
-                        class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Cancel</button>
-                    <button type="submit" class="px-6 py-2 bg-primary text-white font-bold rounded-xl">Reset</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <script>
-
-
     function openEditModal(user) {
         document.getElementById('edit_user_id').value = user.id;
+        const badge = document.getElementById('editUserBadge');
+        if (badge) badge.textContent = user.username || ('#' + user.id);
         document.getElementById('edit_username').value = user.username;
         document.getElementById('edit_email').value = user.email || '';
         document.getElementById('edit_full_name').value = user.full_name || '';
         document.getElementById('edit_role').value = user.role;
         document.getElementById('edit_is_active').checked = user.is_active == 1;
-        document.getElementById('edit_is_active').checked = user.is_active == 1;
 
-        // Reset all checkboxes
         document.querySelectorAll('[id^="edit_module_"]').forEach(el => el.checked = false);
 
-        // Check allowed modules
         if (user.module_access) {
             let modules = [];
             try {
                 modules = JSON.parse(user.module_access);
             } catch (e) {
-                // Handle case where it might not be valid JSON (though it should be)
                 console.error("Invalid JSON for module_access", e);
             }
 
@@ -391,21 +430,21 @@ require_once '../../includes/sidebar.php';
                 });
             }
         } else {
-            // If null, assume all checked for backward compatibility or none? 
-            // Plan said "Default value: NULL (implies access to all or default modules)"
-            // Let's verify standard behavior. If null, maybe we should check all? 
-            // For now, let's leave unchecked or checked based on preference. 
-            // Actually, if it's a new feature, existing users have NULL. 
-            // Better to DEFAULT TO ALL for existing users to avoid locking them out.
             document.querySelectorAll('[id^="edit_module_"]').forEach(el => el.checked = true);
         }
 
-        toggleModal('editUserModal');
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('editUserPanel', true, { focusSelector: '#edit_username', resetDirtyFromCurrent: true });
+        }
     }
 
-    function openPasswordModal(userId) {
+    function openPasswordModal(userId, username) {
         document.getElementById('password_user_id').value = userId;
-        toggleModal('passwordModal');
+        const badge = document.getElementById('pwUserBadge');
+        if (badge) badge.textContent = username || ('User #' + userId);
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('passwordUserPanel', true, { focusSelector: '#reset_new_pass', resetDirtyFromCurrent: true });
+        }
     }
 </script>
 

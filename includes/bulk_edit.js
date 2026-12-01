@@ -50,6 +50,7 @@
                 var count = document.getElementById('bulk-bar-count');
                 if (bar)   bar.style.display = 'flex';
                 if (count) count.textContent  = _items.length;
+                window.HSNM_BULK_ACTIVE = true;
                 setNavVisible(true);
 
                 if (_idx < _items.length) {
@@ -69,35 +70,36 @@
         bar.id  = 'bulk-edit-bar';
         bar.innerHTML = [
             '<div class="flex items-center gap-2">',
-                '<span class="material-symbols-outlined text-primary text-[20px]">checklist</span>',
-                '<span id="bulk-bar-count" class="text-sm font-bold text-slate-900 dark:text-white"></span>',
-                '<span class="text-slate-400 text-xs">selected</span>',
+                '<span class="material-symbols-outlined text-light-primary dark:text-dark-primary text-[20px]">checklist</span>',
+                '<span id="bulk-bar-count" class="text-sm font-bold text-light-on-surface dark:text-dark-on-surface"></span>',
+                '<span class="text-light-outline dark:text-dark-outline text-xs">selected</span>',
             '</div>',
             '<div id="bulk-nav-controls" class="hidden items-center gap-2">',
                 '<button id="bulk-prev-btn" type="button"',
-                    'class="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-xl',
-                    ' bg-slate-100 dark:bg-[#232b3d] text-slate-600 dark:text-slate-300',
-                    ' hover:bg-slate-200 dark:hover:bg-[#2d3748] transition-colors">',
+                    'class="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded',
+                    ' bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant',
+                    ' border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors cursor-pointer">',
                     '<span class="material-symbols-outlined text-[16px]">arrow_back</span> Prev',
                 '</button>',
-                '<span id="bulk-counter" class="text-xs text-slate-400 min-w-[44px] text-center font-mono"></span>',
+                '<span id="bulk-counter" class="text-xs text-light-outline dark:text-dark-outline min-w-[44px] text-center font-mono tabular-nums"></span>',
                 '<button id="bulk-next-btn" type="button"',
-                    'class="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded-xl',
-                    ' bg-slate-100 dark:bg-[#232b3d] text-slate-600 dark:text-slate-300',
-                    ' hover:bg-slate-200 dark:hover:bg-[#2d3748] transition-colors">',
+                    'class="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded',
+                    ' bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant',
+                    ' border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors cursor-pointer">',
                     'Next <span class="material-symbols-outlined text-[16px]">arrow_forward</span>',
                 '</button>',
             '</div>',
             '<div class="flex items-center gap-2">',
                 '<button id="bulk-edit-btn" type="button"',
-                    'class="flex items-center gap-2 px-4 py-2 bg-primary text-white text-xs font-bold',
-                    ' rounded-xl hover:bg-primary/90 transition-colors shadow-lg shadow-primary/30">',
+                    'class="flex items-center gap-2 px-4 py-2 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container text-xs font-bold',
+                    ' rounded hover:opacity-90 transition-opacity cursor-pointer">',
                     '<span class="material-symbols-outlined text-[16px]">edit_note</span> Edit Selected',
                 '</button>',
                 '<button id="bulk-deselect-btn" type="button"',
-                    'class="flex items-center gap-2 px-3 py-2 bg-slate-200 dark:bg-[#232b3d]',
-                    ' text-slate-600 dark:text-slate-300 text-xs font-bold rounded-xl',
-                    ' hover:bg-slate-300 dark:hover:bg-[#2d3748] transition-colors">',
+                    'class="flex items-center gap-2 px-3 py-2 bg-light-surface-container-high dark:bg-dark-surface-container-high',
+                    ' border border-light-outline-variant dark:border-dark-outline-variant',
+                    ' text-light-on-surface-variant dark:text-dark-on-surface-variant text-xs font-bold rounded',
+                    ' hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors cursor-pointer">',
                     '<span class="material-symbols-outlined text-[16px]">close</span> Deselect All',
                 '</button>',
             '</div>'
@@ -111,10 +113,10 @@
             'left:50%;',
             'transform:translateX(-50%);',
             'z-index:9999;',
-            'border:1px solid rgba(99,102,241,.25);',
-            'border-radius:16px;',
+            'border:1px solid rgba(78,222,163,.35);',
+            'border-radius:12px;',
             'padding:12px 20px;',
-            'box-shadow:0 8px 32px rgba(0,0,0,.22),0 0 0 2px rgba(99,102,241,.12);',
+            'box-shadow:0 8px 32px rgba(0,0,0,.28),0 0 0 1px rgba(60,74,66,.4);',
             'align-items:center;',
             'gap:16px;',
             'min-width:320px;',
@@ -123,7 +125,7 @@
         ].join('');
 
         if (document.documentElement.classList.contains('dark')) {
-            bar.style.background = 'rgba(26,33,48,.97)';
+            bar.style.background = 'rgba(25,32,42,.97)';
         }
         document.body.appendChild(bar);
 
@@ -150,6 +152,8 @@
         return _items;
     }
 
+    var _pendingNextIdx = null;
+
     // ── Start bulk session ─────────────────────────────────────────────────
     function startBulk() {
         collect();
@@ -159,6 +163,7 @@
         }
         _idx     = 0;
         _inBulk  = true;
+        window.HSNM_BULK_ACTIVE = true;
         setNavVisible(true);
         showItem(_idx);
     }
@@ -168,17 +173,22 @@
         var item = _items[index];
         if (!item) return;
 
-        // Clear dirty flag so toggleModal won't prompt
         if (typeof window.resetDirtyState === 'function') window.resetDirtyState();
 
-        // Patch toggleModal: if modal already open, keep it open (don't toggle-close)
         var visibleModal = getVisibleModal();
-        var orig         = window.toggleModal;
+        var origModal    = window.toggleModal;
+        var origPanel    = window.toggleInlinePanel;
+
         if (visibleModal) {
             window.toggleModal = function (id) {
                 var el = document.getElementById(id);
                 if (el) el.classList.remove('hidden');
-                window.toggleModal = orig;   // restore after one call
+                window.toggleModal = origModal;
+            };
+            window.toggleInlinePanel = function (id) {
+                var el = document.getElementById(id);
+                if (el) el.classList.remove('hidden');
+                window.toggleInlinePanel = origPanel;
             };
         }
 
@@ -186,11 +196,10 @@
             window.openEditModal(item);
         }
 
-        // Safety: restore if openEditModal didn't call toggleModal
-        if (window.toggleModal !== orig) window.toggleModal = orig;
+        if (window.toggleModal !== origModal) window.toggleModal = origModal;
+        if (window.toggleInlinePanel !== origPanel) window.toggleInlinePanel = origPanel;
 
         setTimeout(function () {
-            // Ensure modal visible
             var m = visibleModal || getVisibleModal();
             if (m) {
                 m.classList.remove('hidden');
@@ -205,18 +214,21 @@
         var next = _idx + dir;
         if (next < 0 || next >= _items.length) return;
 
-        // If form has unsaved changes → auto-save first, then continue after reload
         if (window.isFormDirty) {
             var form = getOpenForm();
             if (form) {
-                // Save session so we can resume on the NEXT item after reload
+                if (form.hasAttribute('data-ajax-form')) {
+                    _pendingNextIdx = next;
+                    if (typeof window.resetDirtyState === 'function') window.resetDirtyState();
+                    var ajaxBtn = form.querySelector('button[type=submit], input[type=submit]');
+                    if (ajaxBtn) { ajaxBtn.click(); } else { form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+                    return;
+                }
                 saveSession(next);
-                // Reset dirty flag to avoid confirm() from toggleModal
                 if (typeof window.resetDirtyState === 'function') window.resetDirtyState();
-                // Click the submit button — triggers HTML5 validation + submit event
                 var btn = form.querySelector('button[type=submit], input[type=submit]');
                 if (btn) { btn.click(); } else { form.submit(); }
-                return;  // page will reload; restoreSession() handles the rest
+                return;
             }
         }
 
@@ -227,14 +239,20 @@
     // ── End bulk mode ──────────────────────────────────────────────────────
     function endBulk() {
         _inBulk = false;
+        _pendingNextIdx = null;
+        window.HSNM_BULK_ACTIVE = false;
         setNavVisible(false);
+        var m = getVisibleModal();
+        if (m && m.classList.contains('hsnm-inline-panel') && typeof window.toggleInlinePanel === 'function') {
+            window.toggleInlinePanel(m.id, true, { open: false });
+        }
         var bar = document.getElementById('bulk-edit-bar');
         if (bar) bar.style.display = 'none';
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────
     function getVisibleModal() {
-        var els = document.querySelectorAll('[id*="edit"][id*="odal"],[id*="Edit"][id*="odal"]');
+        var els = document.querySelectorAll('[data-inline-edit-panel],[id*="edit"][id*="Panel"],[id*="Edit"][id*="Panel"],[id*="edit"][id*="odal"],[id*="Edit"][id*="odal"]');
         for (var i = 0; i < els.length; i++) {
             var el = els[i];
             if (!el.classList.contains('hidden') &&
@@ -271,13 +289,14 @@
         var checked = document.querySelectorAll('.item-checkbox:checked');
         var bar     = document.getElementById('bulk-edit-bar');
         var count   = document.getElementById('bulk-bar-count');
-        if (checked.length > 0) {
+        if (checked.length > 0 || _inBulk) {
             if (bar)   bar.style.display = 'flex';
-            if (count) count.textContent  = checked.length;
+            if (count) count.textContent  = _inBulk ? _items.length : checked.length;
             if (!_inBulk) setNavVisible(false);
         } else {
             if (bar) bar.style.display = 'none';
             _inBulk = false;
+            window.HSNM_BULK_ACTIVE = false;
             setNavVisible(false);
         }
     }
@@ -286,16 +305,11 @@
         document.querySelectorAll('.item-checkbox').forEach(function (cb) { cb.checked = false; });
         var h = document.querySelector('thead input[type=checkbox]');
         if (h) h.checked = false;
-        _inBulk = false;
-        setNavVisible(false);
+        endBulk();
         onCheck();
     }
 
-    // ── Also handle manual "Update" clicks (user saves then clicks Next later) ──
-    // If user clicks the submit button manually (not via Next), save the session
-    // pointing to the NEXT item so the floating bar resumes correctly after reload.
     function attachListeners() {
-        // Checkbox changes
         document.addEventListener('change', function (e) {
             if (e.target.classList.contains('item-checkbox')) onCheck();
             if (e.target.closest && e.target.closest('thead') && e.target.type === 'checkbox') {
@@ -303,24 +317,43 @@
             }
         });
 
-        // Manual form submit while in bulk mode → save session to resume on next item
+        // After an AJAX edit save in bulk mode, advance inline without reload
+        document.addEventListener('hsnm:ajax-saved', function (e) {
+            if (!_inBulk) return;
+            var form = e.target;
+            if (!form || !form.closest || !form.closest('.hsnm-inline-panel')) return;
+
+            var targetIdx = (_pendingNextIdx !== null) ? _pendingNextIdx : (_idx + 1);
+            _pendingNextIdx = null;
+
+            if (targetIdx >= 0 && targetIdx < _items.length) {
+                _idx = targetIdx;
+                showItem(_idx);
+            } else {
+                endBulk();
+            }
+        });
+
+        document.addEventListener('hsnm:workspace-refreshed', function () {
+            onCheck();
+        });
+
+        // Legacy non-AJAX form submit while in bulk mode
         document.addEventListener('submit', function (e) {
             if (!_inBulk) return;
             var form = e.target;
+            if (form.hasAttribute('data-ajax-form')) return;
             if (!form.closest || !form.closest('.fixed.inset-0')) return;
 
             if (typeof window.resetDirtyState === 'function') window.resetDirtyState();
 
             var nextIdx = _idx + 1;
             if (nextIdx < _items.length) {
-                // More items remain — save session so we can continue after reload
                 saveSession(nextIdx);
             }
-            // If nextIdx >= _items.length, no session saved → bulk ends after this save
         }, true);
     }
 
-    // ── Watch tbody for AJAX-replaced rows ────────────────────────────────
     function observeTable() {
         var tbody = document.querySelector('tbody');
         if (!tbody) return;
@@ -328,12 +361,11 @@
             .observe(tbody, { childList: true, subtree: true });
     }
 
-    // ── Boot ──────────────────────────────────────────────────────────────
     function init() {
         injectBar();
         attachListeners();
         observeTable();
-        restoreSession();   // ← resumes bulk session after page reload
+        restoreSession();
     }
 
     if (document.readyState === 'loading') {
