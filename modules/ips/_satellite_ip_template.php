@@ -681,7 +681,6 @@ $departments = $pdo->query("SELECT DISTINCT department FROM $MODULE_TABLE WHERE 
 $page_title = "$MODULE_LABEL IP Addresses";
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
-?>
 
 $satDeviceTypes = ['Workstation', 'Server', 'Printer', 'Switch', 'Router', 'Access Point', 'Other'];
 $satStatuses = ['active' => 'Active', 'available' => 'Available', 'offline' => 'Offline', 'maintenance' => 'Maintenance', 'reserved' => 'Reserved'];
