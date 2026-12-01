@@ -5,6 +5,23 @@
 
 require_once __DIR__ . '/config.php';
 
+// Ensure authenticated session (return clean JSON on AJAX if session expired)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['test', 'sync'], true)) {
+    if (!isset($_SESSION['user_id'])) {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Session expired. Please refresh the page and log in again.']);
+        exit;
+    }
+} else {
+    requireLogin();
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        $folderName = basename(__DIR__);
+        $base = (getenv('APP_ENV') === 'production' || (getenv('RAILWAY_ENVIRONMENT') !== false && getenv('RAILWAY_ENVIRONMENT') !== '')) ? '' : '/' . rawurlencode($folderName);
+        header("Location: " . ($base ?: '/'));
+        exit;
+    }
+}
+
 // Helper to create remote PDO connection with auto-retry
 function createRemotePdo($neonUrl) {
     $dbUrl = parse_url(trim($neonUrl));
@@ -457,79 +474,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync'
     echo json_encode(['success' => true, 'logs' => $logs]);
     exit;
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HSNM Two-Way Database Sync (Local <-> Neon)</title>
-    <style>
-        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; padding: 2rem; margin: 0; }
-        .container { max-width: 860px; margin: 0 auto; background: #1e293b; padding: 2.2rem; border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5); border: 1px solid #334155; }
-        h1 { color: #38bdf8; margin-top: 0; display: flex; align-items: center; gap: 10px; font-size: 22px; }
-        .input-group { margin-bottom: 1.5rem; }
-        label { display: block; font-size: 13px; font-weight: 600; color: #94a3b8; margin-bottom: 0.5rem; }
-        input[type="text"], input[type="password"] { width: 100%; padding: 12px 16px; background: #0f172a; border: 1px solid #334155; border-radius: 10px; color: #e2e8f0; font-family: monospace; font-size: 13px; box-sizing: border-box; transition: border-color 0.2s; }
-        input[type="text"]:focus, input[type="password"]:focus { outline: none; border-color: #38bdf8; }
-        .btn-row { display: flex; gap: 10px; margin-bottom: 1.5rem; }
-        .btn { padding: 12px 20px; border: none; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 700; transition: all 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px; }
-        .btn-primary { background: #38bdf8; color: #0f172a; flex: 2; }
-        .btn-primary:hover { background: #0284c7; }
-        .btn-secondary { background: #334155; color: #f1f5f9; flex: 1; }
-        .btn-secondary:hover { background: #475569; }
-        .btn:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; border: 1px solid #334155; }
-        .checkbox-row { margin-bottom: 1.5rem; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #94a3b8; }
-        .checkbox-row input { width: 16px; height: 16px; accent-color: #38bdf8; }
-        .logs-container { background: #0b0f19; border: 1px solid #1e293b; border-radius: 10px; padding: 1.2rem; min-height: 250px; max-height: 480px; overflow-y: auto; font-family: monospace; font-size: 12.5px; line-height: 1.7; }
-        .log-entry { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #1e293b/60; }
-        .log-entry:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
-        .local-info { margin-bottom: 1.5rem; padding: 1rem 1.2rem; background: #064e3b/40; border: 1px solid #047857; border-radius: 10px; color: #a7f3d0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
-        table.status-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
-        table.status-table th { text-align: left; padding: 6px 8px; background: #1e293b; color: #94a3b8; border-bottom: 1px solid #334155; }
-        table.status-table td { padding: 6px 8px; border-bottom: 1px solid #1e293b; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><line x1="12" y1="22" x2="12" y2="12"></line></svg>
-            HSNM Database Sync (Local PostgreSQL ⟷ Neon Cloud)
-        </h1>
-        
-        <div class="local-info">
-            <div><strong>🏠 Local Database:</strong> <code><?= htmlspecialchars(DB_NAME) ?></code> on <code><?= htmlspecialchars(DB_HOST) ?>:<?= DB_PORT ?></code></div>
-            <a href="modules/computers/" style="color:#38bdf8; text-decoration:none; font-weight:bold; font-size:12px;">← Back to App</a>
-        </div>
 
-        <div class="input-group">
-            <label for="neon_url">Remote Neon Database Connection String</label>
-            <input type="password" id="neon_url" value="" placeholder="postgresql://user:password@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require" autocomplete="off">
-            <div style="font-size: 11.5px; color: #64748b; margin-top: 6px;">
-                💡 Find this in your <strong>Neon Console</strong> &gt; <strong>Dashboard</strong> &gt; <strong>Connection Details</strong> (choose <strong>Pooled connection</strong>).
+$page_title = "Data Sync";
+require_once __DIR__ . '/includes/header.php';
+require_once __DIR__ . '/includes/sidebar.php';
+?>
+<style>
+    .logs-container { font-family: monospace; font-size: 12.5px; line-height: 1.7; }
+    .log-entry { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(51, 65, 85, 0.35); }
+    .log-entry:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    table.status-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+    table.status-table th { text-align: left; padding: 6px 8px; background: #1e293b; color: #94a3b8; border-bottom: 1px solid #334155; }
+    table.status-table td { padding: 6px 8px; border-bottom: 1px solid #1e293b; }
+</style>
+
+<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="max-w-4xl mx-auto">
+
+    <!-- Page Header -->
+    <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col gap-3 border-b border-slate-200 dark:border-[#232b3d]">
+        <div class="flex items-center justify-between flex-wrap gap-3">
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-3xl text-sky-500">sync</span>
+                <div>
+                    <h1 class="text-xl font-extrabold text-slate-800 dark:text-white">HSNM Database Sync</h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Local PostgreSQL &harr; Neon Cloud</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+                <a href="<?= BASE_URL ?>/modules/computers/"
+                   class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#232b3d] hover:bg-slate-200 dark:hover:bg-[#2d374d] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#323d54] transition">
+                    <span class="material-symbols-outlined text-[15px]">arrow_back</span> Back to App
+                </a>
             </div>
         </div>
+    </header>
 
-        <div class="checkbox-row">
-            <input type="checkbox" id="allow_deletes">
-            <label for="allow_deletes" style="margin:0; font-size:12.5px; cursor:pointer;">
-                Enable Bi-Directional Deletion Sync <span style="color:#64748b;">(Leave unchecked for Safe Additive Mode: inserts and updates only)</span>
-            </label>
+    <div class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-2xl p-6 shadow-sm space-y-5">
+        <div class="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between flex-wrap gap-2">
+            <div>
+                <strong>🏠 Local Database:</strong>
+                <code class="font-mono font-bold"><?= htmlspecialchars(DB_NAME) ?></code> on
+                <code class="font-mono"><?= htmlspecialchars(DB_HOST) ?>:<?= DB_PORT ?></code>
+            </div>
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">PostgreSQL Source</span>
         </div>
 
-        <div class="btn-row">
-            <button id="testBtn" class="btn btn-secondary" onclick="testConnection()">
+        <div>
+            <label for="neon_url" class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-1.5">Remote Neon Database Connection String</label>
+            <input type="password" id="neon_url" value="" placeholder="postgresql://user:password@ep-xxxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require" autocomplete="off"
+                   class="w-full px-4 py-2.5 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl text-slate-800 dark:text-slate-200 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                💡 Find this in your <strong>Neon Console</strong> &gt; <strong>Dashboard</strong> &gt; <strong>Connection Details</strong> (choose <strong>Pooled connection</strong>).
+            </p>
+        </div>
+
+        <label for="allow_deletes" class="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="allow_deletes" class="w-4 h-4 rounded accent-sky-500">
+            <span>
+                Enable Bi-Directional Deletion Sync
+                <span class="text-slate-400">(Leave unchecked for Safe Additive Mode: inserts and updates only)</span>
+            </span>
+        </label>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+            <button id="testBtn" onclick="testConnection()"
+                    class="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-slate-200 dark:bg-[#232b3d] hover:bg-slate-300 dark:hover:bg-[#2d374d] text-slate-800 dark:text-white transition disabled:opacity-50 disabled:cursor-not-allowed">
                 🔍 Test Connection
             </button>
-            <button id="syncBtn" class="btn btn-primary" onclick="startSync()">
+            <button id="syncBtn" onclick="startSync()"
+                    class="flex-[2] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold bg-sky-500 hover:bg-sky-600 text-white shadow transition disabled:opacity-50 disabled:cursor-not-allowed">
                 ⚡ Run Two-Way Sync
             </button>
         </div>
 
-        <div class="logs-container" id="logsContainer">
-            <div style="color: #64748b;">Ready to sync. Paste your Neon connection string above, click <strong>Test Connection</strong> to check parity, or click <strong>Run Two-Way Sync</strong>.</div>
+        <div class="logs-container bg-[#0b0f19] text-slate-200 border border-slate-800 rounded-xl p-4 min-h-[250px] max-h-[480px] overflow-y-auto" id="logsContainer">
+            <div class="text-slate-400">Ready to sync. Paste your Neon connection string above, click <strong>Test Connection</strong> to check parity, or click <strong>Run Two-Way Sync</strong>.</div>
         </div>
     </div>
+
+</div>
+</div>
 
     <script>
         const STORAGE_KEY = 'hsnm_neon_url_cache';
@@ -654,5 +679,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sync'
             }
         }
     </script>
-</body>
-</html>
+
+<?php require_once __DIR__ . '/includes/footer.php'; ?>
