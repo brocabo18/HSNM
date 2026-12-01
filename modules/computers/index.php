@@ -458,6 +458,12 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
 // CSRF check for all POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_POST['csrf_token']) || !verifyCsrfToken($_POST['csrf_token'])) {
+        // AJAX JSON error response for add_control_prefix
+        if (($_POST['action'] ?? '') === 'add_control_prefix') {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'error' => 'Security validation failed. Please refresh the page and try again.']);
+            exit;
+        }
         // Special case for file upload which might not have action yet in same way
         if (!(isset($_FILES['csv_file']) && !isset($_POST['action']))) {
             $error_msg = "Security validation failed. Please refresh the page and try again.";
@@ -470,7 +476,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // ── AJAX: Get last control number for a given prefix ─────────────────────────
 if (isset($_GET['action']) && $_GET['action'] === 'last_control_number') {
     header('Content-Type: application/json');
-    $raw_input = trim($_GET['prefix'] ?? '');
+    $raw_input = strtoupper(trim($_GET['prefix'] ?? ''));
     if (empty($raw_input)) { echo json_encode(['error' => 'No prefix']); exit; }
 
     // Extract the true prefix by stripping any trailing digits from the input.
@@ -483,46 +489,118 @@ if (isset($_GET['action']) && $_GET['action'] === 'last_control_number') {
 
     if (empty($prefix)) { echo json_encode(['error' => 'Could not determine prefix']); exit; }
 
+    // Check if prefix is already in the known list
+    $known_prefixes = getControlNumberPrefixes($pdo);
+    $clean_pfx = extractControlNumberPrefix($prefix, true);
+    $is_new_prefix = ($clean_pfx !== null) && !in_array($clean_pfx, $known_prefixes, true);
+
     // Escape prefix for LIKE (PostgreSQL)
     $like_prefix = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix);
-    $stmt = $pdo->prepare("SELECT control_number FROM computers WHERE control_number ILIKE ? AND deleted_at IS NULL ORDER BY control_number DESC LIMIT 50");
+
+    // Fetch from BOTH active computers AND pending_computers so queued items aren't reused
+    $stmt = $pdo->prepare("SELECT control_number FROM computers WHERE control_number ILIKE ? AND deleted_at IS NULL");
     $stmt->execute([$like_prefix . '%']);
     $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
+    try {
+        $pstmt = $pdo->prepare("SELECT control_number FROM pending_computers WHERE control_number ILIKE ? AND approval_status = 'Pending'");
+        $pstmt->execute([$like_prefix . '%']);
+        $rows = array_merge($rows, $pstmt->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Exception $e) {}
+
     if (empty($rows)) {
-        echo json_encode(['prefix' => $prefix, 'last' => null, 'next' => $prefix . '001']);
+        echo json_encode([
+            'prefix'        => $prefix,
+            'last'          => null,
+            'next'          => $prefix . '001',
+            'detected_pfx'  => $clean_pfx,
+            'is_new_prefix' => $is_new_prefix,
+        ]);
         exit;
     }
 
     // Find the highest trailing numeric suffix across all matching control numbers.
-    // Works for any suffix format: pure digits (025), or letters+digits (PC025 → 025).
     $max_num = 0;
     $pad_len  = 3;
     $last_cn  = null;
     foreach ($rows as $cn) {
-        // Strip the prefix (case-insensitive) then grab the trailing digit run
-        $after_prefix = substr($cn, strlen($prefix));
+        $cn_trim = trim((string)$cn);
+        $after_prefix = substr($cn_trim, strlen($prefix));
         if (preg_match('/(\d+)$/', $after_prefix, $dm)) {
             $num = (int)$dm[1];
             if ($num > $max_num) {
                 $max_num = $num;
                 $pad_len = strlen($dm[1]);   // preserve zero-padding width
-                $last_cn = $cn;
+                $last_cn = strtoupper($cn_trim);
             }
         }
     }
 
     if ($max_num === 0) {
-        // Matched by prefix but no trailing number found — suggest 001
-        echo json_encode(['prefix' => $prefix, 'last' => $rows[0] ?? null, 'next' => $prefix . '001']);
+        echo json_encode([
+            'prefix'        => $prefix,
+            'last'          => $rows[0] ?? null,
+            'next'          => $prefix . '001',
+            'detected_pfx'  => $clean_pfx,
+            'is_new_prefix' => $is_new_prefix,
+        ]);
         exit;
     }
 
     $next_num = str_pad((string)($max_num + 1), $pad_len, '0', STR_PAD_LEFT);
-    // Build next by replacing only the trailing digit group in the last control number
     $next_cn = preg_replace('/\d+$/', $next_num, $last_cn);
 
-    echo json_encode(['prefix' => $prefix, 'last' => $last_cn, 'next' => $next_cn]);
+    echo json_encode([
+        'prefix'        => $prefix,
+        'last'          => $last_cn,
+        'next'          => $next_cn,
+        'detected_pfx'  => $clean_pfx,
+        'is_new_prefix' => $is_new_prefix,
+    ]);
+    exit;
+}
+
+// ── AJAX: Check duplicate control number & detect new prefix ─────────────────
+if (isset($_GET['action']) && $_GET['action'] === 'check_control_number') {
+    header('Content-Type: application/json');
+    $cn         = strtoupper(trim($_GET['control_number'] ?? ''));
+    $exclude_id = (int)($_GET['exclude_id'] ?? 0);
+
+    if ($cn === '') {
+        echo json_encode(['duplicate' => false, 'message' => '', 'prefix' => null, 'is_new_prefix' => false]);
+        exit;
+    }
+
+    $dups = checkDuplicateComputerFields($pdo, $cn, '', '', $exclude_id);
+    $detected_pfx = extractControlNumberPrefix($cn, true);
+    $known_prefixes = getControlNumberPrefixes($pdo);
+    $is_new_prefix = ($detected_pfx !== null) && !in_array($detected_pfx, $known_prefixes, true);
+
+    echo json_encode([
+        'duplicate'     => !empty($dups),
+        'message'       => !empty($dups) ? $dups[0] : '',
+        'prefix'        => $detected_pfx,
+        'is_new_prefix' => $is_new_prefix,
+    ]);
+    exit;
+}
+
+// ── AJAX: Persist a newly detected control number prefix to settings ─────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_control_prefix') {
+    header('Content-Type: application/json');
+    $raw_pfx = strtoupper(trim($_POST['prefix'] ?? ''));
+    $pfx = extractControlNumberPrefix($raw_pfx, true);
+    if ($pfx === null) {
+        echo json_encode(['success' => false, 'error' => 'Invalid prefix format. Use uppercase letters/numbers separated by hyphens (e.g. JBL-OS-OPH-PC).']);
+        exit;
+    }
+    $added = registerControlNumberPrefixIfNew($pdo, $pfx, true);
+    echo json_encode([
+        'success'  => true,
+        'prefix'   => $pfx,
+        'added'    => ($added !== null),
+        'prefixes' => getControlNumberPrefixes($pdo),
+    ]);
     exit;
 }
 
@@ -723,11 +801,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['csv_file'])) {
                     ];
                 }
 
+                $control_number = strtoupper(trim($control_number));
+                $data[3] = $control_number;
                 $existing_id = false;
                 if (!empty($control_number)) {
-                    $check_stmt = $pdo->prepare("SELECT id FROM computers WHERE control_number = ? LIMIT 1");
+                    $check_stmt = $pdo->prepare("SELECT id FROM computers WHERE UPPER(TRIM(control_number)) = ? AND deleted_at IS NULL LIMIT 1");
                     $check_stmt->execute([$control_number]);
                     $existing_id = $check_stmt->fetchColumn();
+                    registerControlNumberPrefixIfNew($pdo, $control_number);
                 }
 
                 try {
@@ -791,7 +872,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['csv_file'])) {
 
 // Add Computer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_computer') {
-    $control_number = trim($_POST['control_number'] ?? '');
+    $control_number = strtoupper(trim($_POST['control_number'] ?? ''));
+    $_POST['control_number'] = $control_number;
     $encoded_by = trim($_POST['encoded_by'] ?? '');
     $checked_by = trim($_POST['checked_by'] ?? '');
     $confirmed_by_supervisor = trim($_POST['confirmed_by_supervisor'] ?? '');
@@ -806,48 +888,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } elseif (empty($encoded_by) || empty($checked_by)) {
         $error_msg = "Error: 'Encoded By' and 'Checked By' are required fields.";
     } else {
-        // Check Duplicates
-        $dups = [];
-
-        // Control Number (exclude soft-deleted records)
-        $check = $pdo->prepare("SELECT end_user FROM computers WHERE control_number = ? AND deleted_at IS NULL LIMIT 1");
-        $check->execute([$control_number]);
-        $existing = $check->fetch(PDO::FETCH_ASSOC);
-        if ($existing) {
-            $dups[] = "Control Number '$control_number' (assigned to {$existing['end_user']})";
-        }
-
-        // IP Address
-        $ip = $_POST['ip_address'] ?? '';
-        // Special IP values that are allowed to appear on multiple records
-        $ip_exempt = ['dhcp', 'obtain', 'wifi', 'n/a'];
-        if (!empty($ip) && !in_array(strtolower(trim($ip)), $ip_exempt)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE ip_address = ? AND deleted_at IS NULL LIMIT 1");
-            $check->execute([$ip]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "IP Address '$ip' (assigned to $ctx)";
-            }
-        }
-
-        // MAC Address
+        // Normalize MAC and check duplicates across active inventory + pending approvals
         $mac = strtoupper(str_replace(':', '-', trim($_POST['mac_address'] ?? '')));
         $_POST['mac_address'] = $mac;
-        if (!empty($mac)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE mac_address = ? AND deleted_at IS NULL LIMIT 1");
-            $check->execute([$mac]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "MAC Address '$mac' (assigned to $ctx)";
-            }
-        }
+        $dups = checkDuplicateComputerFields($pdo, $control_number, $_POST['ip_address'] ?? '', $mac);
 
         if (!empty($dups)) {
             $error_msg = "Error: Duplicate found for " . implode(' and ', $dups) . ".";
         } else {
             try {
+                // Auto-detect and register any new control number prefix before inserting
+                $added_prefix = registerControlNumberPrefixIfNew($pdo, $control_number);
+
                 // Join multi-select arrays into comma-separated strings
                 $printer_val = isset($_POST['printer']) && is_array($_POST['printer']) ? implode(', ', $_POST['printer']) : ($_POST['printer'] ?? '');
                 $scanner_val = isset($_POST['scanner']) && is_array($_POST['scanner']) ? implode(', ', $_POST['scanner']) : ($_POST['scanner'] ?? '');
@@ -915,6 +967,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $end_user = $_POST['end_user'];
                 logAudit($pdo, 'submit_computer', "Submitted Computer for Approval | Control #: $ctrl_num | User: $end_user | Confirmed by Supervisor: $confirmed_by_supervisor", 'computer');
                 $success_msg = "✅ Computer submitted for supervisor approval! It will appear in the main inventory once approved.";
+                if ($added_prefix !== null) {
+                    $success_msg .= " New prefix <strong>" . htmlspecialchars($added_prefix) . "</strong> was detected and added to the prefix list.";
+                }
             } catch (Exception $e) {
                 $error_msg = "Error adding computer: " . $e->getMessage();
             }
@@ -924,57 +979,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // Edit Computer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'edit_computer') {
-    $id = $_POST['id'] ?? 0;
-    $control_number = $_POST['control_number'] ?? '';
+    $id = (int)($_POST['id'] ?? 0);
+    $control_number = strtoupper(trim($_POST['control_number'] ?? ''));
+    $_POST['control_number'] = $control_number;
     $ip = $_POST['ip_address'] ?? '';
     $mac = strtoupper(str_replace(':', '-', trim($_POST['mac_address'] ?? '')));
     $_POST['mac_address'] = $mac;
     $encoded_by = trim($_POST['encoded_by'] ?? '');
     $checked_by = trim($_POST['checked_by'] ?? '');
 
-    if (empty($encoded_by) || empty($checked_by)) {
+    if (empty($control_number)) {
+        $error_msg = "Error: 'Control Number' is a required field.";
+    } elseif (empty($encoded_by) || empty($checked_by)) {
         $error_msg = "Error: 'Encoded By' and 'Checked By' are required fields.";
     } elseif (empty($_POST['endpoint_secure']) || empty($_POST['firewall'])) {
         $error_msg = "Error: 'Endpoint Secure' and 'Firewall' are required fields — please select Yes or No.";
     } else {
-        // Check Duplicates
-        $dups = [];
-
-        // Control Number
-        $check = $pdo->prepare("SELECT end_user FROM computers WHERE control_number = ? AND id != ? AND deleted_at IS NULL LIMIT 1");
-        $check->execute([$control_number, $id]);
-        $existing = $check->fetch(PDO::FETCH_ASSOC);
-        if ($existing) {
-            $dups[] = "Control Number '$control_number' (assigned to {$existing['end_user']})";
-        }
-
-        // IP Address
-        // Special IP values that are allowed to appear on multiple records
-        $ip_exempt = ['dhcp', 'obtain', 'wifi', 'n/a'];
-        if (!empty($ip) && !in_array(strtolower(trim($ip)), $ip_exempt)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE ip_address = ? AND id != ? AND deleted_at IS NULL LIMIT 1");
-            $check->execute([$ip, $id]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "IP Address '$ip' (assigned to $ctx)";
-            }
-        }
-
-        // MAC Address
-        if (!empty($mac)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE mac_address = ? AND id != ? AND deleted_at IS NULL LIMIT 1");
-            $check->execute([$mac, $id]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "MAC Address '$mac' (assigned to $ctx)";
-            }
-        }
+        // Check Duplicates across active inventory + pending approvals (excluding current id)
+        $dups = checkDuplicateComputerFields($pdo, $control_number, $ip, $mac, $id);
 
         if (!empty($dups)) {
             $error_msg = "Error: Duplicate found for " . implode(' and ', $dups) . ".";
         } else {
+            registerControlNumberPrefixIfNew($pdo, $control_number);
             try {
                 // Join multi-select arrays into comma-separated strings
                 $printer_val = isset($_POST['printer']) && is_array($_POST['printer']) ? implode(', ', $_POST['printer']) : ($_POST['printer'] ?? '');
@@ -2115,7 +2142,7 @@ if (!$is_ajax) {
                 </h3>
                 <button type="button" onclick="toggleModal('addComputerModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
             </div>
-            <form method="POST" class="space-y-5">
+            <form method="POST" id="addComputerForm" onsubmit="return validateControlNumberSubmit('add')" class="space-y-5">
                 <?= getCsrfInput() ?>
                 <input type="hidden" name="action" value="add_computer">
 
@@ -2154,30 +2181,18 @@ if (!$is_ajax) {
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Control Number <span class="text-red-500">*</span></label>
-                            <!-- Prefix picker: selecting instantly auto-fills the next number -->
+                            <!-- Prefix picker: dynamically loaded from built-in defaults + DB + custom settings -->
                             <select id="ctrl_prefix_pick" onchange="onPrefixSelected(this.value)"
                                 class="w-full mb-1 bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
                                 <option value="">— Pick a prefix (auto-fills next #) —</option>
-                                <?php foreach ([
-                                    'JBL-ACCT-PC','JBL-AHPS-PC','JBL-BAC-PC','JBL-BHO-PC','JBL-BILL-PC',
-                                    'JBL-BUDG-PC','JBL-CAO-PC','JBL-CAS-PC','JBL-CHEMO-PC','JBL-CMC-PC',
-                                    'JBL-COA-PC','JBL-COMPS-PC','JBL-CSR-PC','JBL-DCC-PC','JBL-DEN-PC',
-                                    'JBL-DOTS-PC','JBL-EHWC-PC','JBL-EMD-PC','JBL-ENGR-PC','JBL-FIN-PC',
-                                    'JBL-HEMS-PC','JBL-HIMS-PC','JBL-HKL-PC','JBL-HR-PC','JBL-ICC-PC',
-                                    'JBL-IHO-PC','JBL-ISO-PC','JBL-LAB-PC','JBL-MCC-PC','JBL-MHU-PC',
-                                    'JBL-MMU-PC','JBL-MPL-PC','JBL-MSW-PC','JBL-NDT-PC','JBL-OBM-PC',
-                                    'JBL-OPD-PC','JBL-OPHTHA-PC','JBL-ORTHO-PC','JBL-OS-HS-PC','JBL-OS-RAD-PC',
-                                    'JBL-OSM-PC','JBL-PACD-PC','JBL-PETRO-PC','JBL-PHAR-PC','JBL-PHU-PC',
-                                    'JBL-PLAN-PC','JBL-PMR-PC','JBL-PROC-PC','JBL-PWARD-PC','JBL-RAD-PC',
-                                    'JBL-RUM-PC','JBL-SURG-PC','JBL-TRAUMA-PC',
-                                ] as $pfx): ?>
-                                    <option value="<?= $pfx ?>"><?= $pfx ?></option>
+                                <?php foreach (getControlNumberPrefixes($pdo) as $pfx): ?>
+                                    <option value="<?= htmlspecialchars($pfx) ?>"><?= htmlspecialchars($pfx) ?></option>
                                 <?php endforeach; ?>
                             </select>
                             <div class="flex gap-1">
                                 <input type="text" name="control_number" id="add_control_number" required placeholder="e.g. JBL-IHO-PC036"
                                     class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary uppercase"
-                                    oninput="this.value=this.value.toUpperCase()"
+                                    oninput="onControlNumberInput(this, 'add')"
                                     onblur="autoDetectOnBlur(this)">
                                 <button type="button" onclick="autoDetectControlNumber()" title="Auto-detect next control number"
                                     class="flex-shrink-0 px-2 py-2 rounded-xl bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 transition-colors">
@@ -2185,6 +2200,13 @@ if (!$is_ajax) {
                                 </button>
                             </div>
                             <p id="ctrl_num_hint" class="text-[10px] text-slate-400 mt-0.5 hidden"></p>
+                            <div id="ctrl_new_prefix_bar" class="hidden mt-1.5 flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-600 dark:text-amber-400">
+                                <span id="ctrl_new_prefix_label" class="font-medium truncate"></span>
+                                <button type="button" id="ctrl_add_prefix_btn" onclick="addDetectedPrefixToList()"
+                                    class="flex-shrink-0 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] transition-colors">
+                                    + Add to List
+                                </button>
+                            </div>
                         </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status</label>
@@ -2382,7 +2404,7 @@ if (!$is_ajax) {
                 </h3>
                 <button type="button" onclick="toggleModal('editComputerModal')" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
             </div>
-            <form method="POST" class="space-y-5">
+            <form method="POST" id="editComputerForm" onsubmit="return validateControlNumberSubmit('edit')" class="space-y-5">
                 <?= getCsrfInput() ?>
                 <input type="hidden" name="action" value="edit_computer">
                 <input type="hidden" name="id" id="edit_id">
@@ -2411,7 +2433,14 @@ if (!$is_ajax) {
                         <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Department / Section</label><input type="text" name="department" id="edit_department" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
                         <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">End User</label><input type="text" name="end_user" id="edit_end_user" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
                         <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">MR / PAR #</label><input type="text" name="mr_par" id="edit_mr_par" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
-                        <div><label class="block text-xs font-bold text-slate-500 uppercase mb-1">Control Number <span class="text-red-500">*</span></label><input type="text" name="control_number" id="edit_control_number" required class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary"></div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Control Number <span class="text-red-500">*</span></label>
+                            <input type="text" name="control_number" id="edit_control_number" required
+                                oninput="onControlNumberInput(this, 'edit')"
+                                onblur="checkControlNumberLive(this.value, 'edit')"
+                                class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] rounded-xl px-3 py-2 text-sm font-mono text-slate-800 dark:text-white focus:ring-2 focus:ring-primary uppercase">
+                            <p id="edit_ctrl_num_hint" class="text-[10px] text-slate-400 mt-0.5 hidden"></p>
+                        </div>
                         <div>
                             <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Status</label>
                             <select name="status" id="edit_status" onchange="handleEditStatusChange(this.value)" class="w-full bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-primary">
@@ -2568,7 +2597,157 @@ if (!$is_ajax) {
 
 <script>
 
-    // ── Auto-detect Control Number ───────────────────────────────────────────
+    // ── Auto-detect Control Number, Duplicate Check & Dynamic Prefix List ────
+    let pendingNewPrefix = null;
+    let ctrlCheckTimers = { add: null, edit: null };
+
+    function setCtrlHintState(hintEl, inputEl, state, text) {
+        if (!hintEl || !inputEl) return;
+        hintEl.classList.remove('hidden', 'text-slate-400', 'text-emerald-500', 'text-red-500', 'text-amber-500', 'font-semibold');
+        inputEl.classList.remove('border-red-500', 'focus:ring-red-500');
+        if (!text) {
+            hintEl.classList.add('hidden');
+            delete inputEl.dataset.isDuplicate;
+            delete inputEl.dataset.dupMessage;
+            return;
+        }
+        if (state === 'dup') {
+            hintEl.classList.add('text-red-500', 'font-semibold');
+            inputEl.classList.add('border-red-500', 'focus:ring-red-500');
+            inputEl.dataset.isDuplicate = '1';
+            inputEl.dataset.dupMessage = text;
+        } else {
+            delete inputEl.dataset.isDuplicate;
+            delete inputEl.dataset.dupMessage;
+            if (state === 'ok') {
+                hintEl.classList.add('text-emerald-500');
+            } else if (state === 'warn') {
+                hintEl.classList.add('text-amber-500');
+            } else {
+                hintEl.classList.add('text-slate-400');
+            }
+        }
+        hintEl.textContent = text;
+    }
+
+    function updateNewPrefixBar(detectedPrefix, isNew) {
+        const bar = document.getElementById('ctrl_new_prefix_bar');
+        const lbl = document.getElementById('ctrl_new_prefix_label');
+        if (!bar || !lbl) return;
+        if (isNew && detectedPrefix) {
+            pendingNewPrefix = detectedPrefix;
+            lbl.textContent = '🆕 New prefix "' + detectedPrefix + '" not in list yet';
+            bar.classList.remove('hidden');
+        } else {
+            pendingNewPrefix = null;
+            bar.classList.add('hidden');
+        }
+    }
+
+    function addDetectedPrefixToList() {
+        if (!pendingNewPrefix) return;
+        const btn = document.getElementById('ctrl_add_prefix_btn');
+        const hint = document.getElementById('ctrl_num_hint');
+        const input = document.getElementById('add_control_number');
+        const csrfEl = document.querySelector('#addComputerForm input[name="csrf_token"]');
+        if (btn) { btn.disabled = true; btn.textContent = 'Adding...'; }
+
+        const fd = new FormData();
+        fd.append('action', 'add_control_prefix');
+        fd.append('prefix', pendingNewPrefix);
+        if (csrfEl) fd.append('csrf_token', csrfEl.value);
+
+        fetch(window.location.pathname, { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(data => {
+                if (btn) { btn.disabled = false; btn.textContent = '+ Add to List'; }
+                if (!data || !data.success) {
+                    alert(data?.error || 'Could not add prefix.');
+                    return;
+                }
+                const select = document.getElementById('ctrl_prefix_pick');
+                if (select && Array.isArray(data.prefixes)) {
+                    const prev = select.value;
+                    select.innerHTML = '<option value="">— Pick a prefix (auto-fills next #) —</option>';
+                    data.prefixes.forEach(p => {
+                        const opt = document.createElement('option');
+                        opt.value = p;
+                        opt.textContent = p;
+                        select.appendChild(opt);
+                    });
+                    select.value = data.prefix || prev;
+                }
+                updateNewPrefixBar(null, false);
+                if (!input.dataset.isDuplicate) {
+                    setCtrlHintState(hint, input, 'ok', '✅ Prefix "' + data.prefix + '" added to prefix list.');
+                }
+            })
+            .catch(() => {
+                if (btn) { btn.disabled = false; btn.textContent = '+ Add to List'; }
+                alert('Network error while adding prefix.');
+            });
+    }
+
+    function checkControlNumberLive(val, mode = 'add') {
+        const cn = (val || '').trim().toUpperCase();
+        const isEdit = (mode === 'edit');
+        const input = document.getElementById(isEdit ? 'edit_control_number' : 'add_control_number');
+        const hint  = document.getElementById(isEdit ? 'edit_ctrl_num_hint' : 'ctrl_num_hint');
+        if (!input || !hint) return;
+        if (!cn) {
+            setCtrlHintState(hint, input, 'info', '');
+            if (!isEdit) updateNewPrefixBar(null, false);
+            return;
+        }
+        const excludeId = isEdit ? (document.getElementById('edit_id')?.value || '0') : '0';
+        fetch('?action=check_control_number&control_number=' + encodeURIComponent(cn) + '&exclude_id=' + encodeURIComponent(excludeId))
+            .then(r => r.json())
+            .then(data => {
+                if (!data) return;
+                // Only apply if input value still matches what we checked
+                if (input.value.trim().toUpperCase() !== cn) return;
+                if (!isEdit) {
+                    updateNewPrefixBar(data.prefix, !!data.is_new_prefix);
+                }
+                if (data.duplicate) {
+                    setCtrlHintState(hint, input, 'dup', '⛔ Duplicate: ' + data.message);
+                } else {
+                    delete input.dataset.isDuplicate;
+                    delete input.dataset.dupMessage;
+                    input.classList.remove('border-red-500', 'focus:ring-red-500');
+                    if (hint.textContent.startsWith('⛔ Duplicate:')) {
+                        setCtrlHintState(hint, input, 'ok', '✓ Control number is available.');
+                    }
+                }
+            })
+            .catch(() => {});
+    }
+
+    function onControlNumberInput(input, mode = 'add') {
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const upper = input.value.toUpperCase();
+        if (input.value !== upper) {
+            input.value = upper;
+            try { input.setSelectionRange(start, end); } catch (e) {}
+        }
+        delete input.dataset.isDuplicate;
+        delete input.dataset.dupMessage;
+        input.classList.remove('border-red-500', 'focus:ring-red-500');
+        clearTimeout(ctrlCheckTimers[mode]);
+        ctrlCheckTimers[mode] = setTimeout(() => checkControlNumberLive(upper, mode), 350);
+    }
+
+    function validateControlNumberSubmit(mode = 'add') {
+        const input = document.getElementById(mode === 'edit' ? 'edit_control_number' : 'add_control_number');
+        if (input && input.dataset.isDuplicate === '1') {
+            alert(input.dataset.dupMessage || 'Duplicate control number detected. Please enter a unique control number.');
+            input.focus();
+            return false;
+        }
+        return true;
+    }
+
     // ── Shared: fetch next control number for a prefix ────────────────────────
     function fetchNextControlNumber(prefix, callback) {
         if (!prefix) return;
@@ -2582,29 +2761,44 @@ if (!$is_ajax) {
     function onPrefixSelected(prefix) {
         const input = document.getElementById('add_control_number');
         const hint  = document.getElementById('ctrl_num_hint');
-        if (!prefix) { input.value = ''; hint.classList.add('hidden'); return; }
-        hint.textContent = '⏳ Looking up last used…';
-        hint.classList.remove('hidden');
+        updateNewPrefixBar(null, false);
+        if (!prefix) {
+            input.value = '';
+            setCtrlHintState(hint, input, 'info', '');
+            return;
+        }
+        setCtrlHintState(hint, input, 'info', '⏳ Looking up last used…');
         fetchNextControlNumber(prefix, data => {
             if (!data || data.error) {
                 input.value = prefix + '001';
-                hint.textContent = 'No existing records for "' + prefix + '". Suggested: ' + prefix + '001';
+                setCtrlHintState(hint, input, 'info', 'No existing records for "' + prefix + '". Suggested: ' + prefix + '001');
+                checkControlNumberLive(input.value, 'add');
                 return;
             }
             input.value = data.next;
-            hint.textContent = data.last
-                ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
-                : 'No existing records for "' + prefix + '". Suggested: ' + data.next;
-            hint.classList.remove('hidden');
+            setCtrlHintState(
+                hint, input, 'ok',
+                data.last
+                    ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
+                    : 'No existing records for "' + prefix + '". Suggested: ' + data.next
+            );
+            checkControlNumberLive(input.value, 'add');
         });
     }
 
-    // ── On blur: auto-detect if the value is still just a prefix ─────────────
+    // ── On blur: auto-detect if still prefix, and always check duplicate/prefix ─
     function autoDetectOnBlur(input) {
-        const val = input.value.trim();
-        if (!val) return;
-        // If it already ends with 3+ digits, assume a full control number — leave it alone
-        if (/\d{3,}$/.test(val)) return;
+        const val = input.value.trim().toUpperCase();
+        if (!val) {
+            setCtrlHintState(document.getElementById('ctrl_num_hint'), input, 'info', '');
+            updateNewPrefixBar(null, false);
+            return;
+        }
+        // If it already ends with 3+ digits, leave the number alone and run duplicate + new-prefix check
+        if (/\d{3,}$/.test(val)) {
+            checkControlNumberLive(val, 'add');
+            return;
+        }
         autoDetectControlNumber();
     }
 
@@ -2612,7 +2806,7 @@ if (!$is_ajax) {
     function autoDetectControlNumber() {
         const input = document.getElementById('add_control_number');
         const hint  = document.getElementById('ctrl_num_hint');
-        const current = input.value.trim();
+        const current = input.value.trim().toUpperCase();
 
         if (!current) {
             alert('Please type a prefix or pick one from the dropdown first.');
@@ -2624,21 +2818,24 @@ if (!$is_ajax) {
 
         const btn = document.querySelector('[onclick="autoDetectControlNumber()"]');
         if (btn) { btn.disabled = true; btn.classList.add('opacity-50'); }
-        hint.textContent = '⏳ Looking up last used…';
-        hint.classList.remove('hidden');
+        setCtrlHintState(hint, input, 'info', '⏳ Looking up last used…');
 
         fetchNextControlNumber(prefix, data => {
             if (btn) { btn.disabled = false; btn.classList.remove('opacity-50'); }
             if (!data || data.error) {
-                hint.textContent = '⚠️ ' + (data?.error || 'Could not fetch. Please enter manually.');
+                setCtrlHintState(hint, input, 'warn', '⚠️ ' + (data?.error || 'Could not fetch. Please enter manually.'));
                 return;
             }
             if (data.next) {
                 input.value = data.next;
-                hint.textContent = data.last
-                    ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
-                    : 'No existing records for "' + (data.prefix || prefix) + '". Suggested: ' + data.next;
-                hint.classList.remove('hidden');
+                setCtrlHintState(
+                    hint, input, 'ok',
+                    data.last
+                        ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
+                        : 'No existing records for "' + (data.prefix || prefix) + '". Suggested: ' + data.next
+                );
+                updateNewPrefixBar(data.detected_pfx || prefix, !!data.is_new_prefix);
+                checkControlNumberLive(input.value, 'add');
             }
         });
     }
@@ -2665,7 +2862,9 @@ if (!$is_ajax) {
         document.getElementById('edit_end_user').value = item.end_user || '';
 
         document.getElementById('edit_mr_par').value = item.mr_par || '';
-        document.getElementById('edit_control_number').value = item.control_number || '';
+        const editCnEl = document.getElementById('edit_control_number');
+        editCnEl.value = item.control_number || '';
+        setCtrlHintState(document.getElementById('edit_ctrl_num_hint'), editCnEl, 'info', '');
         document.getElementById('edit_system_unit').value = item.system_unit || '';
         document.getElementById('edit_system_unit_sn').value = item.system_unit_sn || '';
         document.getElementById('edit_monitor').value = item.monitor || '';

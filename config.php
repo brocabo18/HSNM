@@ -765,4 +765,288 @@ function canAccessModule($module)
 
     return in_array($module, $allowed_modules);
 }
+
+/**
+ * Built-in baseline list of hospital control number prefixes.
+ */
+function getBaseControlNumberPrefixes(): array
+{
+    return [
+        'JBL-ACCT-PC','JBL-AHPS-PC','JBL-BAC-PC','JBL-BHO-PC','JBL-BILL-PC',
+        'JBL-BUDG-PC','JBL-CAO-PC','JBL-CAS-PC','JBL-CHEMO-PC','JBL-CMC-PC',
+        'JBL-COA-PC','JBL-COMPS-PC','JBL-CSR-PC','JBL-DCC-PC','JBL-DEN-PC',
+        'JBL-DOTS-PC','JBL-EHWC-PC','JBL-EMD-PC','JBL-ENGR-PC','JBL-FIN-PC',
+        'JBL-HEMS-PC','JBL-HIMS-PC','JBL-HKL-PC','JBL-HR-PC','JBL-ICC-PC',
+        'JBL-IHO-PC','JBL-ISO-PC','JBL-LAB-PC','JBL-MCC-PC','JBL-MHU-PC',
+        'JBL-MMU-PC','JBL-MPL-PC','JBL-MSW-PC','JBL-NDT-PC','JBL-OBM-PC',
+        'JBL-OPD-PC','JBL-OPHTHA-PC','JBL-ORTHO-PC','JBL-OS-HS-PC','JBL-OS-RAD-PC',
+        'JBL-OSM-PC','JBL-PACD-PC','JBL-PETRO-PC','JBL-PHAR-PC','JBL-PHU-PC',
+        'JBL-PLAN-PC','JBL-PMR-PC','JBL-PROC-PC','JBL-PWARD-PC','JBL-RAD-PC',
+        'JBL-RUM-PC','JBL-SURG-PC','JBL-TRAUMA-PC',
+    ];
+}
+
+/**
+ * Extract a clean uppercase control number prefix (e.g. "JBL-OS-OPH-PC003" -> "JBL-OS-OPH-PC").
+ * Returns null if the input does not match a valid hyphenated prefix pattern.
+ */
+function extractControlNumberPrefix(string $value, bool $allowBarePrefix = false): ?string
+{
+    $cn = strtoupper(trim($value));
+    if ($cn === '') {
+        return null;
+    }
+
+    if (preg_match('/^(.*?)(\d+)$/', $cn, $m)) {
+        $candidate = rtrim($m[1]);
+    } elseif ($allowBarePrefix) {
+        $candidate = $cn;
+    } else {
+        return null;
+    }
+
+    // Must be hyphenated alphanumeric prefix ending in a letter or hyphen (no spaces/punctuation)
+    if (!preg_match('/^[A-Z0-9]+(?:-[A-Z0-9]+)+-?$/', $candidate)) {
+        return null;
+    }
+    if (!preg_match('/[A-Z]/', $candidate)) {
+        return null;
+    }
+
+    return $candidate;
+}
+
+/**
+ * Return the full sorted list of control number prefixes by combining:
+ * 1) Base built-in prefixes
+ * 2) Persisted custom prefixes from settings ('control_number_prefixes')
+ * 3) Prefixes auto-detected from active computers and pending_computers
+ */
+function getControlNumberPrefixes(PDO $pdo): array
+{
+    $map = [];
+    foreach (getBaseControlNumberPrefixes() as $p) {
+        $u = strtoupper(trim($p));
+        if ($u !== '') {
+            $map[$u] = true;
+        }
+    }
+
+    // Saved custom prefixes in settings
+    try {
+        $stmt = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key = 'control_number_prefixes' LIMIT 1");
+        $stmt->execute();
+        $json = $stmt->fetchColumn();
+        if ($json) {
+            $saved = json_decode($json, true);
+            if (is_array($saved)) {
+                foreach ($saved as $p) {
+                    $pfx = extractControlNumberPrefix((string)$p, true);
+                    if ($pfx !== null) {
+                        $map[$pfx] = true;
+                    }
+                }
+            }
+        }
+    } catch (Exception $e) {}
+
+    // Auto-detect prefixes from active computers
+    try {
+        $stmt = $pdo->query("SELECT DISTINCT control_number FROM computers WHERE deleted_at IS NULL AND control_number IS NOT NULL AND TRIM(control_number) != ''");
+        while ($cn = $stmt->fetchColumn()) {
+            $pfx = extractControlNumberPrefix((string)$cn, false);
+            if ($pfx !== null) {
+                $map[$pfx] = true;
+            }
+        }
+    } catch (Exception $e) {}
+
+    // Auto-detect prefixes from pending_computers (Pending or Approved)
+    try {
+        $stmt = $pdo->query("SELECT DISTINCT control_number FROM pending_computers WHERE approval_status IN ('Pending', 'Approved') AND control_number IS NOT NULL AND TRIM(control_number) != ''");
+        while ($cn = $stmt->fetchColumn()) {
+            $pfx = extractControlNumberPrefix((string)$cn, false);
+            if ($pfx !== null) {
+                $map[$pfx] = true;
+            }
+        }
+    } catch (Exception $e) {}
+
+    $list = array_keys($map);
+    sort($list, SORT_STRING);
+    return $list;
+}
+
+/**
+ * Detect prefix from a control number (or bare prefix) and persist it into settings
+ * if not yet present in the prefix list. Returns the newly added prefix, or null.
+ */
+function registerControlNumberPrefixIfNew(PDO $pdo, string $value, bool $allowBarePrefix = false): ?string
+{
+    $pfx = extractControlNumberPrefix($value, $allowBarePrefix);
+    if ($pfx === null) {
+        return null;
+    }
+
+    $existing = getControlNumberPrefixes($pdo);
+    if (in_array($pfx, $existing, true)) {
+        return null;
+    }
+
+    // Load current custom list from settings, append, deduplicate, and upsert
+    $custom = [];
+    try {
+        $stmt = $pdo->prepare("SELECT setting_value FROM settings WHERE setting_key = 'control_number_prefixes' LIMIT 1");
+        $stmt->execute();
+        $json = $stmt->fetchColumn();
+        if ($json) {
+            $decoded = json_decode($json, true);
+            if (is_array($decoded)) {
+                $custom = $decoded;
+            }
+        }
+    } catch (Exception $e) {}
+
+    if (!in_array($pfx, $custom, true)) {
+        $custom[] = $pfx;
+        sort($custom, SORT_STRING);
+        try {
+            $upd = $pdo->prepare("
+                INSERT INTO settings (setting_key, setting_value, description, updated_at)
+                VALUES ('control_number_prefixes', ?, 'Auto-detected and custom computer control number prefixes', NOW())
+                ON CONFLICT (setting_key) DO UPDATE
+                    SET setting_value = EXCLUDED.setting_value,
+                        updated_at = NOW()
+            ");
+            $upd->execute([json_encode(array_values(array_unique($custom)))]);
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
+    return $pfx;
+}
+
+/**
+ * Check for duplicate Control Number, IP Address, and MAC Address across BOTH
+ * active computers (deleted_at IS NULL) and pending_computers (approval_status = 'Pending').
+ * Returns array of human-readable duplicate error messages.
+ */
+function checkDuplicateComputerFields(
+    PDO $pdo,
+    string $control_number,
+    string $ip = '',
+    string $mac = '',
+    int $exclude_computer_id = 0,
+    int $exclude_pending_id = 0
+): array {
+    $dups = [];
+    $cn_norm  = strtoupper(trim($control_number));
+    $ip_trim  = trim($ip);
+    $mac_norm = strtoupper(str_replace(':', '-', trim($mac)));
+
+    // 1. Control Number (case-insensitive, trimmed)
+    if ($cn_norm !== '') {
+        $sql = "SELECT id, end_user, department FROM computers WHERE UPPER(TRIM(control_number)) = ? AND deleted_at IS NULL";
+        $params = [$cn_norm];
+        if ($exclude_computer_id > 0) {
+            $sql .= " AND id != ?";
+            $params[] = $exclude_computer_id;
+        }
+        $sql .= " LIMIT 1";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        if ($existing = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $who = trim((string)$existing['end_user']) !== '' ? $existing['end_user'] : ($existing['department'] ?? 'Inventory');
+            $dups[] = "Control Number '$cn_norm' (already exists in Inventory — $who)";
+        } else {
+            // Also check pending_computers queue so the same control # cannot be submitted twice before approval
+            try {
+                $psql = "SELECT id, end_user, department, submitted_by_name FROM pending_computers WHERE UPPER(TRIM(control_number)) = ? AND approval_status = 'Pending'";
+                $pparams = [$cn_norm];
+                if ($exclude_pending_id > 0) {
+                    $psql .= " AND id != ?";
+                    $pparams[] = $exclude_pending_id;
+                }
+                $psql .= " LIMIT 1";
+                $pstmt = $pdo->prepare($psql);
+                $pstmt->execute($pparams);
+                if ($pexisting = $pstmt->fetch(PDO::FETCH_ASSOC)) {
+                    $who = trim((string)$pexisting['end_user']) !== '' ? $pexisting['end_user'] : ($pexisting['department'] ?? 'Pending Queue');
+                    $by  = !empty($pexisting['submitted_by_name']) ? " — submitted by {$pexisting['submitted_by_name']}" : '';
+                    $dups[] = "Control Number '$cn_norm' (already pending supervisor approval for $who$by)";
+                }
+            } catch (Exception $e) {}
+        }
+    }
+
+    // 2. IP Address
+    $ip_exempt = ['dhcp', 'obtain', 'wifi', 'n/a'];
+    if ($ip_trim !== '' && !in_array(strtolower($ip_trim), $ip_exempt, true)) {
+        $sql = "SELECT end_user, control_number FROM computers WHERE LOWER(TRIM(ip_address)) = LOWER(?) AND deleted_at IS NULL";
+        $params = [$ip_trim];
+        if ($exclude_computer_id > 0) {
+            $sql .= " AND id != ?";
+            $params[] = $exclude_computer_id;
+        }
+        $sql .= " LIMIT 1";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        if ($existing = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
+            $dups[] = "IP Address '$ip_trim' (assigned to $ctx)";
+        } else {
+            try {
+                $psql = "SELECT end_user, control_number FROM pending_computers WHERE LOWER(TRIM(ip_address)) = LOWER(?) AND approval_status = 'Pending'";
+                $pparams = [$ip_trim];
+                if ($exclude_pending_id > 0) {
+                    $psql .= " AND id != ?";
+                    $pparams[] = $exclude_pending_id;
+                }
+                $psql .= " LIMIT 1";
+                $pstmt = $pdo->prepare($psql);
+                $pstmt->execute($pparams);
+                if ($pexisting = $pstmt->fetch(PDO::FETCH_ASSOC)) {
+                    $ctx = $pexisting['end_user'] . " (Control #: " . $pexisting['control_number'] . ")";
+                    $dups[] = "IP Address '$ip_trim' (pending approval for $ctx)";
+                }
+            } catch (Exception $e) {}
+        }
+    }
+
+    // 3. MAC Address
+    if ($mac_norm !== '') {
+        $sql = "SELECT end_user, control_number FROM computers WHERE UPPER(REPLACE(TRIM(mac_address), ':', '-')) = ? AND deleted_at IS NULL";
+        $params = [$mac_norm];
+        if ($exclude_computer_id > 0) {
+            $sql .= " AND id != ?";
+            $params[] = $exclude_computer_id;
+        }
+        $sql .= " LIMIT 1";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        if ($existing = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
+            $dups[] = "MAC Address '$mac_norm' (assigned to $ctx)";
+        } else {
+            try {
+                $psql = "SELECT end_user, control_number FROM pending_computers WHERE UPPER(REPLACE(TRIM(mac_address), ':', '-')) = ? AND approval_status = 'Pending'";
+                $pparams = [$mac_norm];
+                if ($exclude_pending_id > 0) {
+                    $psql .= " AND id != ?";
+                    $pparams[] = $exclude_pending_id;
+                }
+                $psql .= " LIMIT 1";
+                $pstmt = $pdo->prepare($psql);
+                $pstmt->execute($pparams);
+                if ($pexisting = $pstmt->fetch(PDO::FETCH_ASSOC)) {
+                    $ctx = $pexisting['end_user'] . " (Control #: " . $pexisting['control_number'] . ")";
+                    $dups[] = "MAC Address '$mac_norm' (pending approval for $ctx)";
+                }
+            } catch (Exception $e) {}
+        }
+    }
+
+    return $dups;
+}
 ?>

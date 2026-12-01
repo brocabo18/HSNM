@@ -544,8 +544,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['csv_file'])) {
 
 // Add Computer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'add_computer') {
-    $control_number = trim($_POST['control_number'] ?? '');
-    if (!str_starts_with(strtoupper($control_number), 'JBL-OS-')) {
+    $control_number = strtoupper(trim($_POST['control_number'] ?? ''));
+    if (!str_starts_with($control_number, 'JBL-OS-')) {
         $control_number = 'JBL-OS-' . ltrim($control_number, '-');
     }
     $_POST['control_number'] = $control_number;
@@ -555,47 +555,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     if (empty($encoded_by) || empty($checked_by)) {
         $error_msg = "Error: 'Encoded By' and 'Checked By' are required fields.";
     } else {
-        // Check Duplicates
-        $dups = [];
-
-        // Control Number
-        $check = $pdo->prepare("SELECT end_user FROM computers WHERE control_number = ? LIMIT 1");
-        $check->execute([$control_number]);
-        $existing = $check->fetch(PDO::FETCH_ASSOC);
-        if ($existing) {
-            $dups[] = "Control Number '$control_number' (assigned to {$existing['end_user']})";
-        }
-
-        // IP Address
-        $ip = $_POST['ip_address'] ?? '';
-        // Special IP values that are allowed to appear on multiple records
-        $ip_exempt = ['dhcp', 'obtain', 'wifi', 'n/a'];
-        if (!empty($ip) && !in_array(strtolower(trim($ip)), $ip_exempt)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE ip_address = ? LIMIT 1");
-            $check->execute([$ip]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "IP Address '$ip' (assigned to $ctx)";
-            }
-        }
-
-        // MAC Address
+        // Check Duplicates across active inventory and pending approvals
         $mac = strtoupper(str_replace(':', '-', trim($_POST['mac_address'] ?? '')));
         $_POST['mac_address'] = $mac;
-        if (!empty($mac)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE mac_address = ? LIMIT 1");
-            $check->execute([$mac]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "MAC Address '$mac' (assigned to $ctx)";
-            }
-        }
+        $dups = checkDuplicateComputerFields($pdo, $control_number, $_POST['ip_address'] ?? '', $mac);
 
         if (!empty($dups)) {
             $error_msg = "Error: Duplicate found for " . implode(' and ', $dups) . ".";
         } else {
+            registerControlNumberPrefixIfNew($pdo, $control_number);
             try {
                 // Join multi-select arrays into comma-separated strings
                 $printer_val = isset($_POST['printer']) && is_array($_POST['printer']) ? implode(', ', $_POST['printer']) : ($_POST['printer'] ?? '');
@@ -793,9 +761,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 // Edit Computer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'edit_computer') {
-    $id = $_POST['id'] ?? 0;
-    $control_number = trim($_POST['control_number'] ?? '');
-    if (!str_starts_with(strtoupper($control_number), 'JBL-OS-')) {
+    $id = (int)($_POST['id'] ?? 0);
+    $control_number = strtoupper(trim($_POST['control_number'] ?? ''));
+    if (!str_starts_with($control_number, 'JBL-OS-')) {
         $control_number = 'JBL-OS-' . ltrim($control_number, '-');
     }
     $_POST['control_number'] = $control_number;
@@ -808,50 +776,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     if (empty($encoded_by) || empty($checked_by)) {
         $error_msg = "Error: 'Encoded By' and 'Checked By' are required fields.";
     } else {
-        // Check Duplicates
-        $dups = [];
-
-        // Control Number
-        $check = $pdo->prepare("SELECT end_user FROM computers WHERE control_number = ? AND id != ? LIMIT 1");
-        $check->execute([$control_number, $id]);
-        $existing = $check->fetch(PDO::FETCH_ASSOC);
-        if ($existing) {
-            $dups[] = "Control Number '$control_number' (assigned to {$existing['end_user']})";
-        }
-
-        // IP Address
-        // Special IP values that are allowed to appear on multiple records
-        $ip_exempt = ['dhcp', 'obtain', 'wifi', 'n/a'];
-        if (!empty($ip) && !in_array(strtolower(trim($ip)), $ip_exempt)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE ip_address = ? AND id != ? LIMIT 1");
-            $check->execute([$ip, $id]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "IP Address '$ip' (assigned to $ctx)";
-            }
-        }
-
-        // MAC Address
-        if (!empty($mac)) {
-            $check = $pdo->prepare("SELECT end_user, control_number FROM computers WHERE mac_address = ? AND id != ? LIMIT 1");
-            $check->execute([$mac, $id]);
-            $existing = $check->fetch(PDO::FETCH_ASSOC);
-            if ($existing) {
-                $ctx = $existing['end_user'] . " (Control #: " . $existing['control_number'] . ")";
-                $dups[] = "MAC Address '$mac' (assigned to $ctx)";
-            }
-        }
-        if (!empty($mac)) {
-            $check = $pdo->prepare("SELECT COUNT(*) FROM computers WHERE mac_address = ? AND id != ?");
-            $check->execute([$mac, $id]);
-            if ($check->fetchColumn() > 0)
-                $dups[] = "MAC Address '$mac'";
-        }
+        // Check Duplicates across active inventory and pending approvals (excluding current id)
+        $dups = checkDuplicateComputerFields($pdo, $control_number, $ip, $mac, $id);
 
         if (!empty($dups)) {
             $error_msg = "Error: Duplicate found for " . implode(' and ', $dups) . ".";
         } else {
+            registerControlNumberPrefixIfNew($pdo, $control_number);
             try {
                 // Join multi-select arrays into comma-separated strings
                 $printer_val = isset($_POST['printer']) && is_array($_POST['printer']) ? implode(', ', $_POST['printer']) : ($_POST['printer'] ?? '');

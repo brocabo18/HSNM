@@ -62,80 +62,102 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if (!$pc) {
                     $error_msg = "Submission not found or already processed.";
                 } else {
-                    // Update pending record
-                    $upd = $pdo->prepare("
-                        UPDATE pending_computers SET
-                            approval_status = ?,
-                            reviewed_by     = ?,
-                            review_note     = ?,
-                            reviewed_at     = NOW(),
-                            updated_at      = NOW()
-                        WHERE id = ?
-                    ");
-                    $upd->execute([$new_status, $current_fullname, $review_note, $pending_id]);
-
+                    // Guard against approving a duplicate active control number
+                    $dup_cn_block = false;
                     if ($new_status === 'Approved') {
-                        // Insert into the computers table
-                        $ins = $pdo->prepare("
-                            INSERT INTO computers (
-                                department, end_user, mr_par, status, transferred_to,
-                                control_number, system_unit, system_unit_sn,
-                                monitor, monitor_sn, mouse, mouse_sn, keyboard, keyboard_sn,
-                                printer, printer_sn, scanner, scanner_sn, avr_ups, avr_ups_sn,
-                                processor, memory, storage, os, os_product_key, license,
-                                microsoft_office, ms_office_email, ip_address, mac_address,
-                                endpoint_secure, firewall, checked_by, encoded_by, remarks, remarks_date
-                            ) VALUES (
-                                ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
-                            )
-                        ");
-                        $ins->execute([
-                            $pc['department'], $pc['end_user'], $pc['mr_par'],
-                            $pc['status'], $pc['transferred_to'],
-                            $pc['control_number'], $pc['system_unit'], $pc['system_unit_sn'],
-                            $pc['monitor'], $pc['monitor_sn'], $pc['mouse'], $pc['mouse_sn'],
-                            $pc['keyboard'], $pc['keyboard_sn'],
-                            $pc['printer'], $pc['printer_sn'], $pc['scanner'], $pc['scanner_sn'],
-                            $pc['avr_ups'], $pc['avr_ups_sn'],
-                            $pc['processor'], $pc['memory'], $pc['storage'],
-                            $pc['os'], $pc['os_product_key'], $pc['license'],
-                            $pc['microsoft_office'], $pc['ms_office_email'],
-                            $pc['ip_address'], $pc['mac_address'],
-                            $pc['endpoint_secure'], $pc['firewall'],
-                            $pc['checked_by'], $pc['encoded_by'],
-                            $pc['remarks'], $pc['remarks_date'],
-                        ]);
-                        $computer_id = $pdo->lastInsertId();
-
-                        // Sync firewall status
-                        if (!empty($pc['control_number'])) {
-                            try {
-                                $fw_val = ($pc['firewall'] === 'Y') ? 'Yes' : 'No';
-                                $fw_sync = $pdo->prepare("
-                                    INSERT INTO firewall_status (control_number, status, last_edited_by, updated_at)
-                                    VALUES (?, ?, ?, NOW())
-                                    ON CONFLICT (control_number) DO UPDATE
-                                        SET status = EXCLUDED.status,
-                                            last_edited_by = EXCLUDED.last_edited_by,
-                                            updated_at = NOW()
-                                ");
-                                $fw_sync->execute([$pc['control_number'], $fw_val, $current_user]);
-                            } catch (Exception $fe) { /* silent */ }
+                        $cn_norm = strtoupper(trim($pc['control_number'] ?? ''));
+                        if ($cn_norm !== '') {
+                            $dupChk = $pdo->prepare("SELECT id, end_user, department FROM computers WHERE UPPER(TRIM(control_number)) = ? AND deleted_at IS NULL LIMIT 1");
+                            $dupChk->execute([$cn_norm]);
+                            if ($dupRow = $dupChk->fetch(PDO::FETCH_ASSOC)) {
+                                $who = trim((string)$dupRow['end_user']) !== '' ? $dupRow['end_user'] : ($dupRow['department'] ?? 'Inventory');
+                                $error_msg = "Cannot approve: Control Number <strong>" . htmlspecialchars($cn_norm) . "</strong> already exists in Computer Inventory (assigned to " . htmlspecialchars($who) . "). Please reject this duplicate submission instead.";
+                                $dup_cn_block = true;
+                            }
                         }
+                    }
 
-                        // Sync to asset inventory
-                        if (function_exists('syncComputerToAsset')) syncComputerToAsset($pdo, $computer_id);
+                    if (!$dup_cn_block) {
+                        // Update pending record
+                        $upd = $pdo->prepare("
+                            UPDATE pending_computers SET
+                                approval_status = ?,
+                                reviewed_by     = ?,
+                                review_note     = ?,
+                                reviewed_at     = NOW(),
+                                updated_at      = NOW()
+                            WHERE id = ?
+                        ");
+                        $upd->execute([$new_status, $current_fullname, $review_note, $pending_id]);
 
-                        logAudit($pdo, 'approve_computer',
-                            "Approved pending Computer | Control #: {$pc['control_number']} | Submitted by: {$pc['submitted_by_name']} | Supervisor: {$pc['confirmed_by_supervisor']}",
-                            'computer', $computer_id);
+                        if ($new_status === 'Approved') {
+                            $cn_norm = strtoupper(trim($pc['control_number'] ?? ''));
+                            if ($cn_norm !== '') {
+                                registerControlNumberPrefixIfNew($pdo, $cn_norm);
+                            }
+                            // Insert into the computers table
+                            $ins = $pdo->prepare("
+                                INSERT INTO computers (
+                                    department, end_user, mr_par, status, transferred_to,
+                                    control_number, system_unit, system_unit_sn,
+                                    monitor, monitor_sn, mouse, mouse_sn, keyboard, keyboard_sn,
+                                    printer, printer_sn, scanner, scanner_sn, avr_ups, avr_ups_sn,
+                                    processor, memory, storage, os, os_product_key, license,
+                                    microsoft_office, ms_office_email, ip_address, mac_address,
+                                    endpoint_secure, firewall, checked_by, encoded_by, remarks, remarks_date
+                                ) VALUES (
+                                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                                )
+                            ");
+                            $ins->execute([
+                                $pc['department'], $pc['end_user'], $pc['mr_par'],
+                                $pc['status'], $pc['transferred_to'],
+                                $cn_norm !== '' ? $cn_norm : $pc['control_number'],
+                                $pc['system_unit'], $pc['system_unit_sn'],
+                                $pc['monitor'], $pc['monitor_sn'], $pc['mouse'], $pc['mouse_sn'],
+                                $pc['keyboard'], $pc['keyboard_sn'],
+                                $pc['printer'], $pc['printer_sn'], $pc['scanner'], $pc['scanner_sn'],
+                                $pc['avr_ups'], $pc['avr_ups_sn'],
+                                $pc['processor'], $pc['memory'], $pc['storage'],
+                                $pc['os'], $pc['os_product_key'], $pc['license'],
+                                $pc['microsoft_office'], $pc['ms_office_email'],
+                                $pc['ip_address'], $pc['mac_address'],
+                                $pc['endpoint_secure'], $pc['firewall'],
+                                $pc['checked_by'], $pc['encoded_by'],
+                                $pc['remarks'], $pc['remarks_date'],
+                            ]);
+                            $computer_id = $pdo->lastInsertId();
 
-                        $success_msg = "Computer <strong>{$pc['control_number']}</strong> approved and added to the inventory.";
-                    } else {
-                        logAudit($pdo, 'reject_computer',
-                            "Rejected pending Computer | Control #: {$pc['control_number']} | Note: $review_note",
-                            'computer');
-                        $success_msg = "Submission for <strong>{$pc['control_number']}</strong> has been rejected.";
+                            // Sync firewall status
+                            if (!empty($cn_norm)) {
+                                try {
+                                    $fw_val = ($pc['firewall'] === 'Y') ? 'Yes' : 'No';
+                                    $fw_sync = $pdo->prepare("
+                                        INSERT INTO firewall_status (control_number, status, last_edited_by, updated_at)
+                                        VALUES (?, ?, ?, NOW())
+                                        ON CONFLICT (control_number) DO UPDATE
+                                            SET status = EXCLUDED.status,
+                                                last_edited_by = EXCLUDED.last_edited_by,
+                                                updated_at = NOW()
+                                    ");
+                                    $fw_sync->execute([$cn_norm, $fw_val, $current_user]);
+                                } catch (Exception $fe) { /* silent */ }
+                            }
+
+                            // Sync to asset inventory
+                            if (function_exists('syncComputerToAsset')) syncComputerToAsset($pdo, $computer_id);
+
+                            logAudit($pdo, 'approve_computer',
+                                "Approved pending Computer | Control #: {$pc['control_number']} | Submitted by: {$pc['submitted_by_name']} | Supervisor: {$pc['confirmed_by_supervisor']}",
+                                'computer', $computer_id);
+
+                            $success_msg = "Computer <strong>" . htmlspecialchars($cn_norm !== '' ? $cn_norm : $pc['control_number']) . "</strong> approved and added to the inventory.";
+                        } else {
+                            logAudit($pdo, 'reject_computer',
+                                "Rejected pending Computer | Control #: {$pc['control_number']} | Note: $review_note",
+                                'computer');
+                            $success_msg = "Submission for <strong>{$pc['control_number']}</strong> has been rejected.";
+                        }
                     }
                 }
             } catch (Exception $e) {

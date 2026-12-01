@@ -24,22 +24,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if (!$row) {
                     $error_msg = "Record not found in trash.";
                 } else {
-                    $pdo->prepare("UPDATE computers SET deleted_at = NULL, deleted_by = NULL WHERE id = ?")
-                        ->execute([$id]);
-                    // Re-sync IP if present
-                    if (!empty($row['ip_address'])) {
-                        syncComputerIpToIpModule($pdo, $row['ip_address'], $row['mac_address'] ?? '',
-                            $row['control_number'] ?? '', $row['department'] ?? '');
+                    $restore_dups = checkDuplicateComputerFields($pdo, $row['control_number'] ?? '', '', '', (int)$id);
+                    if (!empty($restore_dups)) {
+                        $error_msg = "Cannot restore: " . htmlspecialchars($restore_dups[0]) . ".";
+                    } else {
+                        $pdo->prepare("UPDATE computers SET deleted_at = NULL, deleted_by = NULL WHERE id = ?")
+                            ->execute([$id]);
+                        // Re-sync IP if present
+                        if (!empty($row['ip_address'])) {
+                            syncComputerIpToIpModule($pdo, $row['ip_address'], $row['mac_address'] ?? '',
+                                $row['control_number'] ?? '', $row['department'] ?? '');
+                        }
+                        // Re-sync asset
+                        syncComputerToAsset($pdo, $id);
+                        // Log
+                        $pdo->prepare("INSERT INTO trash_log (table_name, record_id, action, done_by) VALUES ('computers',?,?,?)")
+                            ->execute([$id, 'restored', $current_fullname]);
+                        logAudit($pdo, 'restore_computer',
+                            "Restored Computer | Control #: {$row['control_number']} | User: {$row['end_user']}",
+                            'computer', $id);
+                        $success_msg = "✅ Computer <strong>{$row['control_number']}</strong> restored to inventory.";
                     }
-                    // Re-sync asset
-                    syncComputerToAsset($pdo, $id);
-                    // Log
-                    $pdo->prepare("INSERT INTO trash_log (table_name, record_id, action, done_by) VALUES ('computers',?,?,?)")
-                        ->execute([$id, 'restored', $current_fullname]);
-                    logAudit($pdo, 'restore_computer',
-                        "Restored Computer | Control #: {$row['control_number']} | User: {$row['end_user']}",
-                        'computer', $id);
-                    $success_msg = "✅ Computer <strong>{$row['control_number']}</strong> restored to inventory.";
                 }
             } catch (Exception $e) {
                 $error_msg = "Error restoring: " . $e->getMessage();
@@ -106,9 +111,12 @@ $stmt->execute($params);
 $trashed = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $total   = count($trashed);
 
+$page_title = "Trash";
 require_once '../../includes/header.php';
+require_once '../../includes/sidebar.php';
 ?>
-<div class="p-4 md:p-8 max-w-screen-xl mx-auto">
+<div class="p-4 md:p-8 flex-1 overflow-y-auto custom-scrollbar relative z-10 bg-slate-50 dark:bg-background-dark">
+<div class="max-w-screen-xl mx-auto">
 
     <!-- Page Header -->
     <header class="-mt-4 -mx-4 md:-mt-8 md:-mx-8 px-4 md:px-8 pt-4 md:pt-8 pb-4 mb-6 flex flex-col gap-3 border-b border-slate-200 dark:border-[#232b3d]">
@@ -121,6 +129,10 @@ require_once '../../includes/header.php';
                 </div>
             </div>
             <div class="flex items-center gap-2 flex-wrap">
+                <a href="<?= BASE_URL ?>/modules/computers/"
+                   class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-[#232b3d] hover:bg-slate-200 dark:hover:bg-[#2d374d] text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-[#323d54] transition">
+                    <span class="material-symbols-outlined text-[15px]">arrow_back</span> Back to App
+                </a>
                 <?php if ($current_role === 'admin' && $total > 0): ?>
                     <!-- Restore All -->
                     <form method="POST" onsubmit="return confirm('Restore all <?= $total ?> trashed computers?')">
@@ -278,6 +290,7 @@ require_once '../../includes/header.php';
             </table>
         </div>
     <?php endif; ?>
+</div>
 </div>
 
 <?php require_once '../../includes/footer.php'; ?>
