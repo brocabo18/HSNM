@@ -384,6 +384,13 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 padding-bottom: 16px;
             }
         }
+
+        /* Focus mode: hide filter bar, table/grid, and bulk-edit bar while an Add/Edit/Import inline panel is open */
+        body.hsnm-panel-open [data-hsnm-refresh="table"],
+        body.hsnm-panel-open .hsnm-filter-bar-box,
+        body.hsnm-panel-open #bulk-edit-bar {
+            display: none !important;
+        }
     </style>
 
     <!-- Theme Initialization Script (runs before page render) -->
@@ -436,6 +443,26 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
         window.resetDirtyState = resetDirtyState;
 
         /**
+         * Sync visibility of workspace filter bar & table when any focus inline panel is open
+         */
+        function syncInlineWorkspaceVisibility() {
+            const root = document.querySelector('[data-hsnm-workspace]') || document.body;
+            const openFocusPanel = document.querySelector('.hsnm-inline-panel:not(.hidden):not([data-keep-table="true"])');
+            document.body.classList.toggle('hsnm-panel-open', !!openFocusPanel);
+            if (openFocusPanel) {
+                root.querySelectorAll('form[method="GET"], form[method="get"]').forEach(function (gf) {
+                    const box = gf.parentElement;
+                    if (box && box !== root && !box.hasAttribute('data-hsnm-workspace') && box.className.indexOf('max-w-[1680px]') === -1) {
+                        box.classList.add('hsnm-filter-bar-box');
+                    } else {
+                        gf.classList.add('hsnm-filter-bar-box');
+                    }
+                });
+            }
+        }
+        window.syncInlineWorkspaceVisibility = syncInlineWorkspaceVisibility;
+
+        /**
          * Inline Collapsible AJAX Panel Toggle
          * Closes sibling panels in the same group when opening, tracks aria-expanded.
          */
@@ -466,6 +493,7 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 document.querySelectorAll('[aria-controls="' + id + '"]').forEach(function (btn) {
                     btn.setAttribute('aria-expanded', 'true');
                 });
+                syncInlineWorkspaceVisibility();
                 if (!options.noScroll) {
                     requestAnimationFrame(function () {
                         panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -479,10 +507,12 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                         btn.setAttribute('aria-expanded', 'false');
                     });
                     resetDirtyState();
+                    syncInlineWorkspaceVisibility();
                     return true;
                 }
                 return false;
             }
+            syncInlineWorkspaceVisibility();
             return true;
         };
 

@@ -932,7 +932,7 @@ require_once '../../includes/sidebar.php';
     </section>
 
     <!-- Inline AJAX Panel 4: Ping Diagnostics -->
-    <section id="pingRouterPanel" data-panel-group="routers" aria-labelledby="inline-ping-router-heading"
+    <section id="pingRouterPanel" data-panel-group="routers" data-keep-table="true" aria-labelledby="inline-ping-router-heading"
         class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
         <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
             <div class="flex items-center gap-gutter-sm">

@@ -413,7 +413,7 @@ $monoInputClass = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg
     </section>
 
     <!-- Inline AJAX Panel 4: Ping / ARP Diagnostics -->
-    <section id="pingIpPanel" data-panel-group="ips" aria-labelledby="inline-ping-ip-heading"
+    <section id="pingIpPanel" data-panel-group="ips" data-keep-table="true" aria-labelledby="inline-ping-ip-heading"
         class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-primary dark:border-dark-primary p-gutter-lg">
         <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant">
             <div class="flex items-center gap-gutter-sm">
