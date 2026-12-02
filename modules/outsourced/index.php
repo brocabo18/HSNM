@@ -1786,21 +1786,21 @@ if (!$is_ajax) {
     <?php if (!$is_ajax): ?>
         <!-- Bottom Pagination -->
         <?php if ($total_pages > 1): ?>
-            <div
-                class="px-6 py-4 border-t border-slate-200 dark:border-[#232b3d] flex items-center justify-between bg-white dark:bg-[#1a2130]">
-                <div class="text-xs text-slate-500">
-                    Showing <span class="font-bold text-slate-900 dark:text-white">
+            <div data-hsnm-pagination
+                class="no-print px-gutter-md py-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                <div class="font-body text-body-sm text-light-outline dark:text-dark-outline tabular-nums">
+                    Showing <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
                         <?= $offset + 1 ?>
-                    </span> to <span class="font-bold text-slate-900 dark:text-white">
+                    </span> to <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
                         <?= min($offset + $limit, $total_items) ?>
-                    </span> of <span class="font-bold text-slate-900 dark:text-white">
+                    </span> of <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
                         <?= $total_items ?>
                     </span> results
                 </div>
                 <div class="flex items-center gap-2">
                     <?php if ($total_pages > 1): ?>
                         <a href="?page=1<?= $page_params ?>"
-                            class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-50' : '' ?>"
+                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>"
                             title="First Page">
                             <span class="material-symbols-outlined text-[18px]">first_page</span>
                         </a>
@@ -1808,11 +1808,11 @@ if (!$is_ajax) {
 
                     <?php if ($page > 1): ?>
                         <a href="?page=<?= $page - 1 ?><?= $page_params ?>"
-                            class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors">
+                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors">
                             <span class="material-symbols-outlined text-[18px]">chevron_left</span>
                         </a>
                     <?php else: ?>
-                        <button disabled class="p-2 text-slate-700 cursor-not-allowed">
+                        <button disabled class="p-2 text-light-outline/40 dark:text-dark-outline/40 cursor-not-allowed">
                             <span class="material-symbols-outlined text-[18px]">chevron_left</span>
                         </button>
                     <?php endif; ?>
@@ -1820,7 +1820,7 @@ if (!$is_ajax) {
                     <div class="flex items-center gap-1">
                         <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
                             <a href="?page=<?= $i ?><?= $page_params ?>"
-                                class="w-8 h-8 flex items-center justify-center rounded-lg text-xs font-bold transition-colors <?= $i === $page ? 'bg-primary text-white' : 'text-slate-400 hover:bg-white/5 hover:text-slate-900 dark:text-white' ?>">
+                                class="w-8 h-8 flex items-center justify-center rounded text-label-md transition-colors <?= $i === $page ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
                                 <?= $i ?>
                             </a>
                         <?php endfor; ?>
@@ -1828,18 +1828,18 @@ if (!$is_ajax) {
 
                     <?php if ($page < $total_pages): ?>
                         <a href="?page=<?= $page + 1 ?><?= $page_params ?>"
-                            class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors">
+                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors">
                             <span class="material-symbols-outlined text-[18px]">chevron_right</span>
                         </a>
                     <?php else: ?>
-                        <button disabled class="p-2 text-slate-700 cursor-not-allowed">
+                        <button disabled class="p-2 text-light-outline/40 dark:text-dark-outline/40 cursor-not-allowed">
                             <span class="material-symbols-outlined text-[18px]">chevron_right</span>
                         </button>
                     <?php endif; ?>
 
                     <?php if ($total_pages > 1): ?>
                         <a href="?page=<?= $total_pages ?><?= $page_params ?>"
-                            class="p-2 hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-50' : '' ?>"
+                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>"
                             title="Last Page">
                             <span class="material-symbols-outlined text-[18px]">last_page</span>
                         </a>
@@ -1847,9 +1847,9 @@ if (!$is_ajax) {
                 </div>
             </div>
         <?php else: ?>
-            <div class="px-6 py-4 border-t border-slate-200 dark:border-[#232b3d] bg-white dark:bg-[#1a2130]">
-                <div class="text-xs text-slate-500">
-                    Showing <span class="font-bold text-slate-900 dark:text-white">
+            <div data-hsnm-pagination class="no-print px-gutter-md py-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                <div class="font-body text-body-sm text-light-outline dark:text-dark-outline tabular-nums">
+                    Showing <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
                         <?= number_format($total_items) ?>
                     </span> result(s)
                 </div>

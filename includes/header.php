@@ -385,8 +385,9 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
             }
         }
 
-        /* Focus mode: hide filter bar, table/grid, and bulk-edit bar while an Add/Edit/Import inline panel is open */
+        /* Focus mode: hide filter bar, table/grid, pagination, and bulk-edit bar while an Add/Edit/Import inline panel is open */
         body.hsnm-panel-open [data-hsnm-refresh="table"],
+        body.hsnm-panel-open [data-hsnm-pagination],
         body.hsnm-panel-open .hsnm-filter-bar-box,
         body.hsnm-panel-open #bulk-edit-bar {
             display: none !important;
