@@ -188,21 +188,235 @@ function logAudit($pdo, $action, $details, $resource_type = 'system', $resource_
 }
 
 /**
+ * Parse and increment semantic patch version cleanly (e.g. "v1.15.6" or "1.15.6" -> "1.15.7").
+ */
+function hsnmIncrementPatchVersion(?string $lastVer): string
+{
+    $clean = ltrim(trim((string)$lastVer), "vV \t\r\n");
+    if ($clean !== '' && preg_match('/^(\d+)\.(\d+)\.(\d+)/', $clean, $m)) {
+        return $m[1] . '.' . $m[2] . '.' . ((int)$m[3] + 1);
+    }
+    return $clean !== '' ? ($clean . '.1') : '1.16.0';
+}
+
+/**
+ * Fetch the latest formal version string stored in changelog (without leading 'v').
+ */
+function hsnmGetLatestVersion(PDO $pdo): ?string
+{
+    $stmt = $pdo->query("SELECT version FROM changelog WHERE version IS NOT NULL AND TRIM(version) != '' AND version NOT LIKE '%-scan%' ORDER BY id DESC LIMIT 1");
+    $ver = $stmt ? trim((string)$stmt->fetchColumn()) : '';
+    return $ver !== '' ? ltrim($ver, 'vV') : null;
+}
+
+/**
+ * Scan core, module, and shared partial files for modifications and auto-bump patch version cleanly.
+ */
+function detectSystemChanges($pdo, bool $force = false): array
+{
+    static $ranThisRequest = false;
+    if (!$pdo) return [];
+    if ($ranThisRequest && !$force) return [];
+
+    // Avoid scanning during AJAX/POST requests or rapid page hops unless forced (e.g. Changelog view)
+    if (!$force) {
+        if (PHP_SAPI === 'cli' || ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') return [];
+        if (isset($_GET['ajax']) || isset($_GET['ajax_search']) || isset($_GET['export'])) return [];
+        if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['user_id'])) return [];
+        if (!empty($_SESSION['hsnm_last_scan_ts']) && (time() - (int)$_SESSION['hsnm_last_scan_ts']) < 20) {
+            return [];
+        }
+    }
+
+    $ranThisRequest = true;
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION['hsnm_last_scan_ts'] = time();
+    }
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS file_checksums (
+            file_path  TEXT PRIMARY KEY,
+            file_hash  TEXT NOT NULL,
+            scanned_at TIMESTAMPTZ DEFAULT NOW()
+        )
+    ");
+
+    $rawRoot = realpath(__DIR__);
+    if (!$rawRoot) return [];
+    $root = rtrim(str_replace('\\', '/', $rawRoot), '/');
+
+    // Collect all tracked core, include, module, and partial files
+    $track = [];
+    foreach (['/config.php', '/index.php', '/login.php', '/sync_neon.php'] as $f) {
+        if (is_file($root . $f)) $track[] = $root . $f;
+    }
+    foreach (array_merge(glob($root . '/includes/*.php') ?: [], glob($root . '/includes/*.js') ?: []) as $f) {
+        if (is_file($f)) $track[] = $f;
+    }
+    foreach (glob($root . '/modules/*/*.php') ?: [] as $f) {
+        if (is_file($f)) $track[] = $f;
+    }
+    $track = array_values(array_unique($track));
+
+    $module_map = [
+        'computers'           => 'Computer Inventory',
+        'outsourced'          => 'Outsourced Computers',
+        'jasmc_st'            => 'JASMC-ST (Sto. Tomas)',
+        'jasmc_vt'            => 'JASMC-VT (Victoria Tarlac)',
+        'doh_jbl_cmc'         => 'DOH-JBL-CMC',
+        'assets'              => 'Asset Inventory',
+        'maintenance'         => 'Preventive Maintenance',
+        'ips'                 => 'IP Address Inventory',
+        'ips_jasmc_st'        => 'IP Addresses (JASMC-ST)',
+        'ips_jasmc_vt'        => 'IP Addresses (JASMC-VT)',
+        'ips_doh_jbl_cmc'     => 'IP Addresses (DOH-JBL-CMC)',
+        'ips_outsourced'      => 'IP Addresses (Outsourced)',
+        'ips_dhcp'            => 'DHCP Computers',
+        'firewall'            => 'Firewall Status',
+        'office'              => 'MS Office Licenses',
+        'printers'            => 'Printer Inventory',
+        'routers'             => 'Router Inventory',
+        'switches'            => 'Switch Inventory',
+        'pabx'                => 'PABX Directory',
+        'ics'                 => 'ICS Inventory',
+        'ihoms_links'         => 'IS Links',
+        'supervisor_approval' => 'Supervisor Approval',
+        'trash'               => 'Trash',
+        'changelog'           => 'Changelog',
+        'reports'             => 'Reports',
+        'queueing_tv'         => 'Queueing TV',
+        'settings'            => 'Settings',
+        'reconciliation'      => 'Reconciliation',
+        'logs'                => 'Audit Logs',
+        'audit_logs'          => 'Audit Logs',
+    ];
+
+    $is_baseline = ((int)$pdo->query("SELECT COUNT(*) FROM file_checksums")->fetchColumn() === 0);
+
+    $upsert = $pdo->prepare("
+        INSERT INTO file_checksums (file_path, file_hash, scanned_at)
+        VALUES (?, ?, NOW())
+        ON CONFLICT (file_path) DO UPDATE SET file_hash = EXCLUDED.file_hash, scanned_at = NOW()
+    ");
+    $get_hash    = $pdo->prepare("SELECT file_hash FROM file_checksums WHERE file_path = ?");
+    $del_legacy  = $pdo->prepare("DELETE FROM file_checksums WHERE file_path = ?");
+
+    $pendingChanges = [];
+
+    foreach ($track as $abs) {
+        if (!is_readable($abs)) continue;
+
+        $absNorm = str_replace('\\', '/', $abs);
+        $rel = strpos($absNorm, $root . '/') === 0
+            ? substr($absNorm, strlen($root) + 1)
+            : ltrim($absNorm, '/');
+        $hash = md5_file($abs);
+        if ($hash === false) continue;
+
+        $parts = explode('/', $rel);
+        $area  = 'System Core';
+        $type  = 'enhancement';
+
+        if (count($parts) >= 3 && $parts[0] === 'modules') {
+            $mk   = $parts[1];
+            $base = basename($rel);
+            $area = $module_map[$mk] ?? ucwords(str_replace('_', ' ', $mk));
+            if ($base !== 'index.php') {
+                $area .= ' (' . pathinfo($base, PATHINFO_FILENAME) . ')';
+            }
+        } elseif ($parts[0] === 'config.php') {
+            $area = 'System Configuration';
+            $type = 'refactor';
+        } elseif ($parts[0] === 'includes') {
+            $area = 'System Core (' . basename($rel) . ')';
+        } elseif (in_array($parts[0], ['index.php', 'login.php', 'sync_neon.php'], true)) {
+            $area = 'System Core (' . $parts[0] . ')';
+        }
+
+        $get_hash->execute([$rel]);
+        $row = $get_hash->fetch();
+
+        // Migrate legacy Windows/absolute paths stored prior to normalization fix
+        if (!$row && $absNorm !== $rel) {
+            $get_hash->execute([$absNorm]);
+            $legacyRow = $get_hash->fetch();
+            if ($legacyRow) {
+                $row = $legacyRow;
+                $del_legacy->execute([$absNorm]);
+                if ($legacyRow['file_hash'] === $hash) {
+                    $upsert->execute([$rel, $hash]);
+                    continue;
+                }
+            }
+        }
+
+        if (!$row) {
+            $upsert->execute([$rel, $hash]);
+            if ($is_baseline) continue;
+            $pendingChanges[] = [
+                'type'  => 'feature',
+                'area'  => $area,
+                'title' => "New Module/File Added: {$area}",
+                'desc'  => "Added {$area}. File: {$rel}",
+                'rel'   => $rel,
+            ];
+        } elseif ($row['file_hash'] !== $hash) {
+            $upsert->execute([$rel, $hash]);
+            $pendingChanges[] = [
+                'type'  => $type,
+                'area'  => $area,
+                'title' => "Updated: {$area}",
+                'desc'  => "Code changes detected in {$area}. File: {$rel}",
+                'rel'   => $rel,
+            ];
+        }
+    }
+
+    if ($is_baseline || empty($pendingChanges)) {
+        return [];
+    }
+
+    // Increment patch version once cleanly for this detected batch of system changes
+    $next_version = hsnmIncrementPatchVersion(hsnmGetLatestVersion($pdo));
+    $dup_check = $pdo->prepare("SELECT id FROM changelog WHERE title = ? AND module = ? AND change_date = CURRENT_DATE AND version = ? LIMIT 1");
+    $ins_log   = $pdo->prepare("INSERT INTO changelog (version, change_type, module, title, description, change_date) VALUES (?, ?, ?, ?, ?, CURRENT_DATE)");
+
+    $detected = [];
+
+    if (count($pendingChanges) > 3) {
+        $areas = array_values(array_unique(array_map(fn($c) => $c['area'], $pendingChanges)));
+        $preview = implode(', ', array_slice($areas, 0, 8));
+        if (count($areas) > 8) {
+            $preview .= ', and ' . (count($areas) - 8) . ' more';
+        }
+        $title = 'Core System & Module Update';
+        $desc  = 'Detected ' . count($pendingChanges) . ' updated core/module/partial file(s) across ' . $preview . '.';
+        $dup_check->execute([$title, 'System Core', $next_version]);
+        if (!$dup_check->fetch()) {
+            $ins_log->execute([$next_version, 'enhancement', 'System Core', $title, $desc]);
+            $detected[] = ['type' => 'enhancement', 'area' => 'System Core', 'title' => $title, 'version' => $next_version];
+        }
+    } else {
+        foreach ($pendingChanges as $ch) {
+            $dup_check->execute([$ch['title'], $ch['area'], $next_version]);
+            if ($dup_check->fetch()) continue;
+            $ins_log->execute([$next_version, $ch['type'], $ch['area'], $ch['title'], $ch['desc']]);
+            $detected[] = ['type' => $ch['type'], 'area' => $ch['area'], 'title' => $ch['title'], 'version' => $next_version];
+        }
+    }
+
+    return $detected;
+}
+
+/**
  * Auto-log a changelog entry from any module action.
  * Increments patch version automatically.
  */
 function logChangelog($pdo, $change_type, $module, $title, $description = '')
 {
     try {
-        // Get last formal version
-        $stmt = $pdo->query("SELECT version FROM changelog WHERE version IS NOT NULL AND TRIM(version) != '' AND version NOT LIKE '%-scan%' ORDER BY id DESC LIMIT 1");
-        $last_ver = $stmt ? $stmt->fetchColumn() : null;
-
-        if (!$last_ver || !preg_match('/^(\d+)\.(\d+)\.(\d+)$/', $last_ver, $m)) {
-            $version = $last_ver ? $last_ver . '.1' : '1.15.3';
-        } else {
-            $version = $m[1] . '.' . $m[2] . '.' . ($m[3] + 1);
-        }
+        $last_ver = hsnmGetLatestVersion($pdo);
+        $version  = hsnmIncrementPatchVersion($last_ver);
 
         // Skip duplicate title on same day
         $check = $pdo->prepare("SELECT id FROM changelog WHERE title = ? AND change_date = CURRENT_DATE");
@@ -224,8 +438,8 @@ function logChangelog($pdo, $change_type, $module, $title, $description = '')
 function getAppVersion($pdo)
 {
     try {
-        $stmt = $pdo->query("SELECT version FROM changelog WHERE version IS NOT NULL AND TRIM(version) != '' AND version NOT LIKE '%-scan%' ORDER BY id DESC LIMIT 1");
-        $ver = $stmt ? trim((string)$stmt->fetchColumn()) : '';
+        detectSystemChanges($pdo, false);
+        $ver = hsnmGetLatestVersion($pdo);
         if (!empty($ver)) {
             return str_starts_with($ver, 'v') ? $ver : 'v' . $ver;
         }
