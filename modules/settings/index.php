@@ -125,7 +125,8 @@ require_once '../../includes/header.php';
 require_once '../../includes/sidebar.php';
 ?>
 
-<div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
+<main data-hsnm-workspace class="flex-1 min-w-0 overflow-y-auto custom-scrollbar bg-light-background dark:bg-dark-background print:overflow-visible">
+    <div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
     <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
         <div>
             <div class="flex items-center gap-gutter-sm mb-1">

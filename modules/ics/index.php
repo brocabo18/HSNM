@@ -359,6 +359,7 @@ if (!$is_ajax) {
 ?>
 
 <?php if (!$is_ajax): ?>
+    <main data-hsnm-workspace class="flex-1 min-w-0 overflow-y-auto custom-scrollbar bg-light-background dark:bg-dark-background print:overflow-visible">
     <div class="w-full max-w-[1680px] mx-auto px-gutter-md lg:px-page-margin py-gutter-lg flex flex-col gap-gutter-lg relative z-10">
         <!-- Page Header -->
         <header class="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md no-print">
