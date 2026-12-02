@@ -345,5 +345,14 @@
             window.history.replaceState({}, '', nextUrl);
             window.refreshHsnmWorkspace(nextUrl);
         });
+
+        // Deep-link ?open=<panelId> support (e.g. "+ Add Router" from Dashboard)
+        var openPanelId = new URLSearchParams(window.location.search).get('open');
+        if (openPanelId && typeof window.toggleInlinePanel === 'function') {
+            var targetPanel = document.getElementById(openPanelId);
+            if (targetPanel && targetPanel.classList.contains('hsnm-inline-panel')) {
+                window.toggleInlinePanel(openPanelId, true, { open: true });
+            }
+        }
     });
 })();
