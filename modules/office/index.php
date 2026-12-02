@@ -321,7 +321,7 @@ if (isset($_GET['ajax_search'])) {
             echo "
             <tr class='hover:bg-white/5 transition-colors text-[11px]' data-item='$json_item'>
                 <td class='px-2 py-1 text-center'>
-                    <input type='checkbox' class='item-checkbox rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]'>
+                    <input type='checkbox' value='{$item['id']}' class='item-checkbox rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]'>
                 </td>
                 <td class='px-2 py-1 font-mono text-slate-900 dark:text-white cursor-pointer hover:bg-primary/10 hover:text-primary transition-colors'
                     onclick='openEditModal($json_item)'
@@ -641,7 +641,7 @@ require_once '../../includes/sidebar.php';
                         <?php foreach ($licenses as $item): ?>
                             <tr class="hover:bg-white/5 transition-colors text-[11px]" data-item='<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>'>
                                 <td class="px-2 py-1 text-center">
-                                    <input type="checkbox"
+                                    <input type="checkbox" value="<?= $item['id'] ?>"
                                         class="item-checkbox rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]">
                                 </td>
                                 <td class="px-2 py-1 font-mono text-slate-900 dark:text-white cursor-pointer hover:bg-primary/10 hover:text-primary transition-colors"
@@ -759,6 +759,7 @@ require_once '../../includes/sidebar.php';
 
                         const urlParams = new URLSearchParams(new FormData(form));
                         window.history.replaceState({}, '', '?' + urlParams.toString());
+                        document.dispatchEvent(new CustomEvent('hsnm:workspace-refreshed'));
                     })
                     .catch(err => {
                         if (err.name === 'AbortError') {

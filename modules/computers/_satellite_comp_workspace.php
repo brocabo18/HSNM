@@ -430,15 +430,17 @@ function toggleSelectAll(master) {
 }
 
 function updateSelectedCount() {
-    const checked = Array.from(document.querySelectorAll('.row-checkbox:checked'));
+    const checkedIds = (window.HSNMSelection && typeof window.HSNMSelection.getIds === 'function')
+        ? window.HSNMSelection.getIds()
+        : Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c => c.value);
     document.querySelectorAll('.row-checkbox').forEach(function(cb) {
         const tr = cb.closest('tr');
         if (tr) tr.classList.toggle('print-row-selected', cb.checked);
     });
     const expBtn = document.getElementById('exportExcelBtn');
     if (expBtn) {
-        if (checked.length > 0) {
-            expBtn.href = '?export=excel&ids=' + encodeURIComponent(checked.map(c => c.value).join(','));
+        if (checkedIds.length > 0) {
+            expBtn.href = '?export=excel&ids=' + encodeURIComponent(checkedIds.join(','));
         } else {
             expBtn.href = '?export=excel';
         }

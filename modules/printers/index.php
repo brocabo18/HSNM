@@ -742,7 +742,7 @@ if (!$is_ajax) {
 
         <!-- Control Bar -->
         <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
-            <form method="GET" class="flex flex-wrap items-center gap-2">
+            <form method="GET" data-hsnm-filter-form class="flex flex-wrap items-center gap-2">
                 <div class="relative flex-1 min-w-[220px]">
                     <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-[18px]">search</span>
                     <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>"
@@ -751,7 +751,7 @@ if (!$is_ajax) {
                 </div>
 
                 <!-- Sort -->
-                <select name="sort" onchange="this.form.submit()"
+                <select name="sort"
                     class="px-2.5 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                     <option value="id_asc" <?= $sort_by === 'id_asc' ? 'selected' : '' ?>>No. (Oldest First)</option>
                     <option value="id_desc" <?= $sort_by === 'id_desc' ? 'selected' : '' ?>>No. (Newest First)</option>
@@ -761,7 +761,7 @@ if (!$is_ajax) {
                 </select>
 
                 <!-- Per page -->
-                <select name="limit" onchange="this.form.submit()"
+                <select name="limit"
                     class="px-2 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-300 focus:outline-none focus:border-primary">
                     <option value="15" <?= $limit_param == '15' ? 'selected' : '' ?>>15</option>
                     <option value="50" <?= $limit_param == '50' ? 'selected' : '' ?>>50</option>
@@ -955,24 +955,7 @@ if (!$is_ajax) {
             }, 150);
         }
 
-        // Live Search
-        const searchInput = document.getElementById('searchInput');
-        let searchTimeout;
-        if (searchInput) {
-            searchInput.addEventListener('input', function () {
-                clearTimeout(searchTimeout);
-                searchTimeout = setTimeout(() => {
-                    const searchParams = new URLSearchParams(window.location.search);
-                    if (this.value) {
-                        searchParams.set('search', this.value);
-                    } else {
-                        searchParams.delete('search');
-                    }
-                    searchParams.delete('page');
-                    window.location.search = searchParams.toString();
-                }, 400);
-            });
-        }
+        // Live Search is handled via [data-hsnm-filter-form] in hsnm-inline.js (AJAX without reload)
     </script>
 
     <?php require_once '../../includes/footer.php'; ?>

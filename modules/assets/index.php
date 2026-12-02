@@ -935,7 +935,7 @@ if (!$is_ajax) {
                             default       => 'bg-slate-100 text-slate-500',
                         };
                         ?>
-                        <tr class="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-[11px] group">
+                        <tr class="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors text-[11px] group" data-item='<?= htmlspecialchars(json_encode($a), ENT_QUOTES, 'UTF-8') ?>'>
                             <td class="no-print px-3 py-2 text-center"><input type="checkbox" class="item-checkbox h-3 w-3 rounded text-primary" value="<?= $a['id'] ?>"></td>
                             <td class="px-3 py-2 font-mono text-primary font-bold cursor-pointer whitespace-nowrap hover:underline" onclick='openEditModal(<?= htmlspecialchars(json_encode($a), ENT_QUOTES) ?>)'><?= htmlspecialchars($a['control_id']??'-') ?></td>
                             <td class="px-3 py-2 whitespace-nowrap">
@@ -1006,11 +1006,11 @@ if (!$is_ajax) {
 function toggleAll(s){document.querySelectorAll('.item-checkbox').forEach(c=>c.checked=s.checked);}
 
 function exportCsvSelected(){
-    const ids=[...document.querySelectorAll('.item-checkbox:checked')].map(c=>c.value);
+    const ids=(window.HSNMSelection && typeof window.HSNMSelection.getIds==='function')?window.HSNMSelection.getIds():[...document.querySelectorAll('.item-checkbox:checked')].map(c=>c.value);
     window.location.href=ids.length?'?export=csv&ids='+ids.join(','):'?export=csv';
 }
 function exportExcelSelected(){
-    const ids=[...document.querySelectorAll('.item-checkbox:checked')].map(c=>c.value);
+    const ids=(window.HSNMSelection && typeof window.HSNMSelection.getIds==='function')?window.HSNMSelection.getIds():[...document.querySelectorAll('.item-checkbox:checked')].map(c=>c.value);
     window.location.href=ids.length?'?export=excel&ids='+ids.join(','):'?export=excel';
 }
 
@@ -1047,7 +1047,7 @@ window.addEventListener('afterprint', () => {
 });
 
 function printSelected(){
-    const ids=[...document.querySelectorAll('.item-checkbox:checked')].map(c=>c.value);
+    const ids=(window.HSNMSelection && typeof window.HSNMSelection.getIds==='function')?window.HSNMSelection.getIds():[...document.querySelectorAll('.item-checkbox:checked')].map(c=>c.value);
     if(ids.length===0){
         alert('Please select at least one asset to print.');
         return;
@@ -1125,6 +1125,7 @@ function openEditModal(item){
             params.delete('ajax');
             const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
             window.history.replaceState({}, '', newUrl);
+            document.dispatchEvent(new CustomEvent('hsnm:workspace-refreshed', { detail: { url: newUrl } }));
         })
         .catch(err => {
             if (err.name !== 'AbortError') {

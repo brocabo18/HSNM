@@ -694,7 +694,7 @@ if (!$is_ajax) {
                         <?php foreach ($ics_items as $item): ?>
                             <tr class="hover:bg-white/5 transition-colors text-xs" data-item='<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>'>
                                 <td class="px-4 py-3 text-center">
-                                    <input type="checkbox"
+                                    <input type="checkbox" value="<?= $item['id'] ?>"
                                         class="item-checkbox rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]">
                                 </td>
                                 <td class="px-4 py-3 font-medium text-slate-900 dark:text-white whitespace-nowrap">
@@ -843,26 +843,23 @@ if (!$is_ajax) {
         }
 
         function printForm() {
-            const checkboxes = document.querySelectorAll('.item-checkbox:checked');
-            if (checkboxes.length === 0) {
+            let ids = (window.HSNMSelection && typeof window.HSNMSelection.getIds === 'function')
+                ? window.HSNMSelection.getIds()
+                : [];
+            if (ids.length === 0) {
+                const checkboxes = document.querySelectorAll('.item-checkbox:checked');
+                checkboxes.forEach(cb => {
+                    const row = cb.closest('tr');
+                    const idInput = row ? row.querySelector('input[name="id"]') : null;
+                    if (idInput) {
+                        ids.push(idInput.value);
+                    }
+                });
+            }
+            if (ids.length === 0) {
                 alert('Please select at least one item to print the form.');
                 return;
             }
-
-            let ids = [];
-            checkboxes.forEach(cb => {
-                // Find the closest tr and get the ID from the delete form or edit button
-                // But wait, the checkbox doesn't directly store the ID.
-                // Let's rely on the row's data.
-                // Actually, the edit button has the full item json, but that's hard to get from here.
-                // Easier: Add a data-id attribute to the checkbox or the row.
-                // Let's use the delete form's input which is in the same row.
-                const row = cb.closest('tr');
-                const idInput = row.querySelector('input[name="id"]');
-                if (idInput) {
-                    ids.push(idInput.value);
-                }
-            });
 
             if (ids.length > 0) {
                 const url = 'print_form.php?ids=' + ids.join(',');
@@ -906,6 +903,7 @@ if (!$is_ajax) {
 
                             searchParams.delete('ajax');
                             window.history.replaceState({}, '', '?' + searchParams.toString());
+                            document.dispatchEvent(new CustomEvent('hsnm:workspace-refreshed'));
                         })
                         .catch(error => {
                             console.error('Error:', error);

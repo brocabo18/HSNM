@@ -1,33 +1,233 @@
 /**
- * HSNM Bulk Edit Controller
+ * HSNM Bulk Edit & Persistent Multi-Search Selection Controller
  *
  * How it works:
- *  1. Tick checkboxes → floating bar appears.
- *  2. "Edit Selected" opens the first item's edit modal.
- *  3. Edit fields, then click Next in the floating bar.
- *     → If there are unsaved changes (isFormDirty=true):
- *        auto-clicks the form's submit button to save,
- *        stores the remaining bulk session in sessionStorage,
- *        page reloads (normal POST), then auto-resumes.
- *     → If form is clean: navigates without saving.
- *  4. After page reload, restoreBulkSession() reopens the next item.
+ *  1. Tick checkboxes across one or multiple live searches / pages.
+ *     Selection is persisted per module (in memory + sessionStorage) so
+ *     live searching again or paging preserves earlier selections.
+ *  2. Floating bar shows total selected count (click count to inspect/remove
+ *     individual items) and "Edit Selected" (when the module supports editing).
+ *  3. "Edit Selected" steps through all selected items with Prev / Next.
+ *     -> If there are unsaved changes (window.isFormDirty === true), clicking
+ *        Prev/Next auto-submits the form, saves via AJAX (or POST), and advances.
+ *     -> Saving the last item finishes bulk mode and clears the selection.
+ *     -> Closing/canceling the edit panel mid-bulk exits bulk mode while
+ *        keeping the current selection intact.
  */
 (function () {
     'use strict';
 
-    var _items        = [];   // collected JSON objects for selected rows
-    var _idx          = -1;   // current position in _items
-    var _inBulk       = false;
+    var ROW_CB_SELECTOR = '.item-checkbox, .row-checkbox';
+    var SESSION_KEY     = 'hsnm_bulk_edit';
+    var SELECTION_KEY   = 'hsnm_multi_select:' + window.location.pathname;
 
-    // ── SessionStorage key ─────────────────────────────────────────────────
-    var SESSION_KEY = 'hsnm_bulk_edit';
+    var _items             = [];   // snapshot array for active bulk edit session
+    var _idx               = -1;   // current position in _items
+    var _inBulk            = false;
+    var _pendingNextIdx    = null;
+    var _transitioningItem = false;
+    var _isRestoring       = false;
 
-    // ── Save / Restore session across page reloads ─────────────────────────
+    // Ordered multi-search selection store
+    var _selectionOrder = [];      // array of string IDs
+    var _selectionData  = {};      // id -> { id, item, label }
+
+    // ── Selection Storage Helpers ──────────────────────────────────────────
+    function saveSelection() {
+        try {
+            if (_selectionOrder.length === 0) {
+                sessionStorage.removeItem(SELECTION_KEY);
+                return;
+            }
+            sessionStorage.setItem(SELECTION_KEY, JSON.stringify({
+                order: _selectionOrder,
+                data : _selectionData
+            }));
+        } catch (e) {}
+    }
+
+    function loadSelection() {
+        try {
+            var raw = sessionStorage.getItem(SELECTION_KEY);
+            if (!raw) return;
+            var parsed = JSON.parse(raw);
+            if (!parsed || !Array.isArray(parsed.order) || typeof parsed.data !== 'object') return;
+            _selectionOrder = [];
+            _selectionData  = {};
+            parsed.order.forEach(function (id) {
+                var key = String(id);
+                if (parsed.data[key]) {
+                    _selectionOrder.push(key);
+                    _selectionData[key] = parsed.data[key];
+                }
+            });
+        } catch (e) {}
+    }
+
+    function getRowItem(cb) {
+        var tr = cb ? cb.closest('tr') : null;
+        if (!tr) return null;
+        var raw = tr.getAttribute('data-item');
+        if (!raw) return null;
+        try {
+            return JSON.parse(raw);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function getRowId(cb) {
+        if (!cb) return null;
+        var attrVal = (cb.getAttribute('value') || '').trim();
+        if (attrVal && attrVal !== 'on') return attrVal;
+
+        var item = getRowItem(cb);
+        if (item && item.id !== undefined && item.id !== null && String(item.id) !== '') {
+            return String(item.id);
+        }
+
+        var tr = cb.closest('tr');
+        if (tr) {
+            var idInput = tr.querySelector('input[name="id"]');
+            if (idInput && idInput.value) return String(idInput.value);
+            if (tr.id) return String(tr.id);
+        }
+        return null;
+    }
+
+    function buildLabel(item, id) {
+        if (!item || typeof item !== 'object') return '#' + id;
+        var primary = item.control_number || item.control_id || item.ip_address ||
+                      item.ssid || item.switch_id || item.ics_no || item.printer_no ||
+                      item.local_number || item.system_name || item.location || '';
+        var secondary = item.end_user || item.hostname || item.department ||
+                        item.person_responsible || item.user_accountable || item.display_name || '';
+        if (primary && secondary && String(primary) !== String(secondary)) {
+            return String(primary) + ' — ' + String(secondary);
+        }
+        return String(primary || secondary || ('#' + id));
+    }
+
+    function addToSelection(id, item) {
+        if (!id) return;
+        var key = String(id);
+        if (!_selectionData[key]) {
+            _selectionOrder.push(key);
+        }
+        var existingItem = _selectionData[key] ? _selectionData[key].item : null;
+        var finalItem = item || existingItem || { id: key };
+        _selectionData[key] = {
+            id   : key,
+            item : finalItem,
+            label: buildLabel(finalItem, key)
+        };
+    }
+
+    function removeFromSelection(id) {
+        if (!id) return;
+        var key = String(id);
+        if (!_selectionData[key]) return;
+        delete _selectionData[key];
+        _selectionOrder = _selectionOrder.filter(function (existing) {
+            return existing !== key;
+        });
+    }
+
+    function clearSelectionStore() {
+        _selectionOrder = [];
+        _selectionData  = {};
+        saveSelection();
+    }
+
+    function getSelectedIds() {
+        return _selectionOrder.slice();
+    }
+
+    function getSelectedItems() {
+        var list = [];
+        _selectionOrder.forEach(function (key) {
+            var entry = _selectionData[key];
+            if (entry && entry.item) {
+                list.push(entry.item);
+            }
+        });
+        return list;
+    }
+
+    // ── DOM <-> Selection Synchronization ──────────────────────────────────
+    function updateMasterCheckbox() {
+        var cbs = document.querySelectorAll(ROW_CB_SELECTOR);
+        var master = document.querySelector('thead input[type="checkbox"]');
+        if (!master) return;
+
+        if (cbs.length === 0) {
+            master.checked = false;
+            master.indeterminate = false;
+            return;
+        }
+        var checkedCount = 0;
+        for (var i = 0; i < cbs.length; i++) {
+            if (cbs[i].checked) checkedCount++;
+        }
+        master.checked = (checkedCount > 0 && checkedCount === cbs.length);
+        master.indeterminate = (checkedCount > 0 && checkedCount < cbs.length);
+    }
+
+    function restoreDom() {
+        if (_isRestoring) return;
+        _isRestoring = true;
+        try {
+            var changed = false;
+            document.querySelectorAll(ROW_CB_SELECTOR).forEach(function (cb) {
+                var id = getRowId(cb);
+                var isSelected = !!(id && _selectionData[id]);
+                if (cb.checked !== isSelected) {
+                    cb.checked = isSelected;
+                }
+                if (isSelected) {
+                    var freshItem = getRowItem(cb);
+                    if (freshItem) {
+                        _selectionData[id].item  = freshItem;
+                        _selectionData[id].label = buildLabel(freshItem, id);
+                        changed = true;
+                    }
+                }
+            });
+            if (changed) saveSelection();
+            updateMasterCheckbox();
+            onCheck();
+            if (typeof window.updateSelectedCount === 'function') {
+                window.updateSelectedCount();
+            }
+        } finally {
+            _isRestoring = false;
+        }
+    }
+
+    function syncFromDom() {
+        document.querySelectorAll(ROW_CB_SELECTOR).forEach(function (cb) {
+            var id = getRowId(cb);
+            if (!id) return;
+            if (cb.checked) {
+                addToSelection(id, getRowItem(cb));
+            } else {
+                removeFromSelection(id);
+            }
+        });
+        saveSelection();
+        updateMasterCheckbox();
+        onCheck();
+        if (typeof window.updateSelectedCount === 'function') {
+            window.updateSelectedCount();
+        }
+    }
+
+    // ── Save / Restore bulk session across legacy page reloads ─────────────
     function saveSession(nextIdx) {
         try {
             sessionStorage.setItem(SESSION_KEY, JSON.stringify({
-                items : _items,
-                index : nextIdx
+                items: _items,
+                index: nextIdx
             }));
         } catch (e) {}
     }
@@ -40,40 +240,38 @@
             var data = JSON.parse(raw);
             if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
 
-            _items   = data.items;
-            _idx     = typeof data.index === 'number' ? data.index : 0;
-            _inBulk  = true;
+            _items  = data.items;
+            _idx    = typeof data.index === 'number' ? data.index : 0;
+            _inBulk = true;
 
-            // Show the floating bar (checkboxes may have been reset by reload)
             setTimeout(function () {
-                var bar   = document.getElementById('bulk-edit-bar');
-                var count = document.getElementById('bulk-bar-count');
-                if (bar)   bar.style.display = 'flex';
-                if (count) count.textContent  = _items.length;
                 window.HSNM_BULK_ACTIVE = true;
                 setNavVisible(true);
+                syncBarsVisibility();
 
                 if (_idx < _items.length) {
                     showItem(_idx);
                 } else {
-                    // All items done
-                    endBulk();
+                    endBulk(true);
                 }
             }, 450);
         } catch (e) {}
     }
 
-    // ── Floating action bar ────────────────────────────────────────────────
+    // ── Floating action bar & selection review popover ─────────────────────
     function injectBar() {
         if (document.getElementById('bulk-edit-bar')) return;
         var bar = document.createElement('div');
         bar.id  = 'bulk-edit-bar';
         bar.innerHTML = [
-            '<div class="flex items-center gap-2">',
+            '<div id="bulk-selected-popover" class="hidden absolute bottom-full left-0 mb-2 w-72 max-h-60 overflow-y-auto rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-2xl p-2 text-xs"></div>',
+            '<button id="bulk-count-btn" type="button" title="Click to review selected items"',
+                'class="flex items-center gap-2 px-2 py-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors cursor-pointer">',
                 '<span class="material-symbols-outlined text-light-primary dark:text-dark-primary text-[20px]">checklist</span>',
-                '<span id="bulk-bar-count" class="text-sm font-bold text-light-on-surface dark:text-dark-on-surface"></span>',
+                '<span id="bulk-bar-count" class="text-sm font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums"></span>',
                 '<span class="text-light-outline dark:text-dark-outline text-xs">selected</span>',
-            '</div>',
+                '<span class="material-symbols-outlined text-light-outline dark:text-dark-outline text-[16px]">expand_less</span>',
+            '</button>',
             '<div id="bulk-nav-controls" class="hidden items-center gap-2">',
                 '<button id="bulk-prev-btn" type="button"',
                     'class="flex items-center gap-1 px-3 py-2 text-xs font-bold rounded',
@@ -129,6 +327,23 @@
         }
         document.body.appendChild(bar);
 
+        document.getElementById('bulk-count-btn').addEventListener('click', function (e) {
+            e.stopPropagation();
+            var pop = document.getElementById('bulk-selected-popover');
+            if (!pop) return;
+            var willOpen = pop.classList.contains('hidden');
+            if (willOpen) renderSelectedPopover();
+            pop.classList.toggle('hidden', !willOpen);
+        });
+
+        document.addEventListener('click', function (e) {
+            var pop = document.getElementById('bulk-selected-popover');
+            var barEl = document.getElementById('bulk-edit-bar');
+            if (pop && !pop.classList.contains('hidden') && barEl && !barEl.contains(e.target)) {
+                pop.classList.add('hidden');
+            }
+        });
+
         document.getElementById('bulk-edit-btn').addEventListener('click', startBulk);
         document.getElementById('bulk-deselect-btn').addEventListener('click', deselectAll);
         document.getElementById('bulk-prev-btn').addEventListener('click', function (e) {
@@ -141,18 +356,100 @@
         });
     }
 
-    // ── Collect JSON from checked rows ─────────────────────────────────────
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function renderSelectedPopover() {
+        var pop = document.getElementById('bulk-selected-popover');
+        if (!pop) return;
+        if (_selectionOrder.length === 0) {
+            pop.innerHTML = '<div class="p-2 text-center text-light-outline dark:text-dark-outline">No items selected</div>';
+            return;
+        }
+        var html = '<div class="px-2 py-1 mb-1 border-b border-light-outline-variant dark:border-dark-outline-variant font-bold text-light-outline dark:text-dark-outline uppercase text-[10px]">Selected Items (' + _selectionOrder.length + ')</div>';
+        html += '<div class="space-y-1">';
+        _selectionOrder.forEach(function (id, i) {
+            var entry = _selectionData[id];
+            if (!entry) return;
+            html += '<div class="flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">';
+            html += '<span class="truncate font-mono text-light-on-surface dark:text-dark-on-surface">' + (i + 1) + '. ' + escapeHtml(entry.label) + '</span>';
+            html += '<button type="button" data-bulk-remove-id="' + escapeHtml(id) + '" title="Remove from selection" class="shrink-0 text-light-outline dark:text-dark-outline hover:text-light-error dark:hover:text-dark-error cursor-pointer">&times;</button>';
+            html += '</div>';
+        });
+        html += '</div>';
+        pop.innerHTML = html;
+
+        pop.querySelectorAll('[data-bulk-remove-id]').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var rid = btn.getAttribute('data-bulk-remove-id');
+                removeFromSelection(rid);
+                saveSelection();
+                restoreDom();
+                renderSelectedPopover();
+                if (_selectionOrder.length === 0) {
+                    pop.classList.add('hidden');
+                }
+            });
+        });
+    }
+
+    function syncBarsVisibility() {
+        var bar           = document.getElementById('bulk-edit-bar');
+        var countEl       = document.getElementById('bulk-bar-count');
+        var editBtn       = document.getElementById('bulk-edit-btn');
+        var satBar        = document.getElementById('floatingBulkBar');
+        var totalSelected = _selectionOrder.length;
+        var canEdit       = (typeof window.openEditModal === 'function');
+
+        if (editBtn) {
+            editBtn.style.display = (!_inBulk && canEdit) ? 'flex' : 'none';
+        }
+
+        if (_inBulk) {
+            if (satBar) satBar.classList.add('hidden');
+            if (bar)    bar.style.display = 'flex';
+            if (countEl) countEl.textContent = _items.length;
+            setNavVisible(true);
+            return;
+        }
+
+        // If module has its own #floatingBulkBar (e.g. satellite IPs), let it own the bar when not in edit mode
+        if (satBar) {
+            if (bar) bar.style.display = 'none';
+            return;
+        }
+
+        if (totalSelected > 0) {
+            if (bar)     bar.style.display = 'flex';
+            if (countEl) countEl.textContent = totalSelected;
+            setNavVisible(false);
+        } else {
+            if (bar) bar.style.display = 'none';
+            var pop = document.getElementById('bulk-selected-popover');
+            if (pop) pop.classList.add('hidden');
+            window.HSNM_BULK_ACTIVE = false;
+            setNavVisible(false);
+        }
+    }
+
+    // ── Collect JSON from persistent selection (fallback to DOM) ───────────
     function collect() {
-        _items = [];
-        document.querySelectorAll('.item-checkbox:checked').forEach(function (cb) {
-            var tr  = cb.closest('tr');
-            var raw = tr ? tr.getAttribute('data-item') : null;
-            if (raw) { try { _items.push(JSON.parse(raw)); } catch (e) {} }
+        var selected = getSelectedItems();
+        if (selected.length === 0) {
+            syncFromDom();
+            selected = getSelectedItems();
+        }
+        _items = selected.filter(function (obj) {
+            return obj && typeof obj === 'object' && Object.keys(obj).length > 0 && !(Object.keys(obj).length === 1 && obj.id && Object.keys(obj)[0] === 'id' && !document.querySelector('tr[data-item]'));
         });
         return _items;
     }
-
-    var _pendingNextIdx = null;
 
     // ── Start bulk session ─────────────────────────────────────────────────
     function startBulk() {
@@ -161,10 +458,17 @@
             alert('No items selected, or rows are missing data-item attributes.');
             return;
         }
-        _idx     = 0;
-        _inBulk  = true;
+        if (typeof window.openEditModal !== 'function') {
+            alert('Inline editing is not available on this page.');
+            return;
+        }
+        var pop = document.getElementById('bulk-selected-popover');
+        if (pop) pop.classList.add('hidden');
+
+        _idx    = 0;
+        _inBulk = true;
         window.HSNM_BULK_ACTIVE = true;
-        setNavVisible(true);
+        syncBarsVisibility();
         showItem(_idx);
     }
 
@@ -173,6 +477,7 @@
         var item = _items[index];
         if (!item) return;
 
+        _transitioningItem = true;
         if (typeof window.resetDirtyState === 'function') window.resetDirtyState();
 
         var visibleModal = getVisibleModal();
@@ -206,7 +511,8 @@
                 if (m.style.display === 'none') m.style.display = '';
             }
             updateCounter();
-        }, 50);
+            _transitioningItem = false;
+        }, 60);
     }
 
     // ── Navigate Prev / Next ───────────────────────────────────────────────
@@ -221,7 +527,11 @@
                     _pendingNextIdx = next;
                     if (typeof window.resetDirtyState === 'function') window.resetDirtyState();
                     var ajaxBtn = form.querySelector('button[type=submit], input[type=submit]');
-                    if (ajaxBtn) { ajaxBtn.click(); } else { form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); }
+                    if (ajaxBtn) {
+                        ajaxBtn.click();
+                    } else {
+                        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+                    }
                     return;
                 }
                 saveSession(next);
@@ -237,17 +547,26 @@
     }
 
     // ── End bulk mode ──────────────────────────────────────────────────────
-    function endBulk() {
+    function endBulk(clearAllAfter) {
         _inBulk = false;
         _pendingNextIdx = null;
         window.HSNM_BULK_ACTIVE = false;
         setNavVisible(false);
+
         var m = getVisibleModal();
         if (m && m.classList.contains('hsnm-inline-panel') && typeof window.toggleInlinePanel === 'function') {
             window.toggleInlinePanel(m.id, true, { open: false });
         }
-        var bar = document.getElementById('bulk-edit-bar');
-        if (bar) bar.style.display = 'none';
+
+        if (clearAllAfter) {
+            clearSelectionStore();
+            restoreDom();
+        } else {
+            syncBarsVisibility();
+            if (typeof window.updateSelectedCount === 'function') {
+                window.updateSelectedCount();
+            }
+        }
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────
@@ -255,8 +574,7 @@
         var els = document.querySelectorAll('[data-inline-edit-panel],[id*="edit"][id*="Panel"],[id*="Edit"][id*="Panel"],[id*="edit"][id*="odal"],[id*="Edit"][id*="odal"]');
         for (var i = 0; i < els.length; i++) {
             var el = els[i];
-            if (!el.classList.contains('hidden') &&
-                getComputedStyle(el).display !== 'none') {
+            if (!el.classList.contains('hidden') && getComputedStyle(el).display !== 'none') {
                 return el;
             }
         }
@@ -280,40 +598,65 @@
         var prev    = document.getElementById('bulk-prev-btn');
         var next    = document.getElementById('bulk-next-btn');
         if (counter) counter.textContent = (_idx + 1) + ' / ' + _items.length;
-        if (prev) { prev.disabled = (_idx === 0);                      prev.style.opacity = prev.disabled ? '0.35' : '1'; }
-        if (next) { next.disabled = (_idx >= _items.length - 1);       next.style.opacity = next.disabled ? '0.35' : '1'; }
+        if (prev) { prev.disabled = (_idx === 0);                prev.style.opacity = prev.disabled ? '0.35' : '1'; }
+        if (next) { next.disabled = (_idx >= _items.length - 1); next.style.opacity = next.disabled ? '0.35' : '1'; }
     }
 
-    // ── Checkbox state → floating bar ─────────────────────────────────────
+    // ── Checkbox state -> floating bar ─────────────────────────────────────
     function onCheck() {
-        var checked = document.querySelectorAll('.item-checkbox:checked');
-        var bar     = document.getElementById('bulk-edit-bar');
-        var count   = document.getElementById('bulk-bar-count');
-        if (checked.length > 0 || _inBulk) {
-            if (bar)   bar.style.display = 'flex';
-            if (count) count.textContent  = _inBulk ? _items.length : checked.length;
-            if (!_inBulk) setNavVisible(false);
-        } else {
-            if (bar) bar.style.display = 'none';
-            _inBulk = false;
-            window.HSNM_BULK_ACTIVE = false;
-            setNavVisible(false);
+        syncBarsVisibility();
+        var pop = document.getElementById('bulk-selected-popover');
+        if (pop && !pop.classList.contains('hidden')) {
+            renderSelectedPopover();
         }
     }
 
     function deselectAll() {
-        document.querySelectorAll('.item-checkbox').forEach(function (cb) { cb.checked = false; });
+        clearSelectionStore();
+        document.querySelectorAll(ROW_CB_SELECTOR).forEach(function (cb) { cb.checked = false; });
         var h = document.querySelector('thead input[type=checkbox]');
-        if (h) h.checked = false;
-        endBulk();
-        onCheck();
+        if (h) {
+            h.checked = false;
+            h.indeterminate = false;
+        }
+        if (_inBulk) {
+            endBulk(true);
+        } else {
+            onCheck();
+            if (typeof window.updateSelectedCount === 'function') {
+                window.updateSelectedCount();
+            }
+        }
     }
 
     function attachListeners() {
         document.addEventListener('change', function (e) {
-            if (e.target.classList.contains('item-checkbox')) onCheck();
-            if (e.target.closest && e.target.closest('thead') && e.target.type === 'checkbox') {
-                setTimeout(onCheck, 15);
+            if (_isRestoring) return;
+            var target = e.target;
+            if (!target) return;
+
+            if (target.matches && target.matches(ROW_CB_SELECTOR)) {
+                var id = getRowId(target);
+                if (id) {
+                    if (target.checked) {
+                        addToSelection(id, getRowItem(target));
+                    } else {
+                        removeFromSelection(id);
+                    }
+                    saveSelection();
+                }
+                updateMasterCheckbox();
+                onCheck();
+                if (typeof window.updateSelectedCount === 'function') {
+                    window.updateSelectedCount();
+                }
+                return;
+            }
+
+            if (target.closest && target.closest('thead') && target.type === 'checkbox') {
+                setTimeout(function () {
+                    syncFromDom();
+                }, 15);
             }
         });
 
@@ -323,6 +666,12 @@
             var form = e.target;
             if (!form || !form.closest || !form.closest('.hsnm-inline-panel')) return;
 
+            // Refresh snapshot of just-edited item from DOM if visible
+            var currentItem = _items[_idx];
+            if (currentItem && currentItem.id !== undefined && _selectionData[String(currentItem.id)]) {
+                _items[_idx] = _selectionData[String(currentItem.id)].item;
+            }
+
             var targetIdx = (_pendingNextIdx !== null) ? _pendingNextIdx : (_idx + 1);
             _pendingNextIdx = null;
 
@@ -330,12 +679,38 @@
                 _idx = targetIdx;
                 showItem(_idx);
             } else {
-                endBulk();
+                endBulk(true);
+                if ((!e.detail || !e.detail.message) && typeof window.showHsnmToast === 'function') {
+                    window.showHsnmToast('Completed editing all selected items.', 'success');
+                }
             }
         });
 
         document.addEventListener('hsnm:workspace-refreshed', function () {
-            onCheck();
+            restoreDom();
+        });
+
+        // If user closes edit panel manually during bulk mode, exit bulk edit without losing selections
+        document.addEventListener('click', function (e) {
+            if (!_inBulk || _transitioningItem) return;
+            var closeTrigger = e.target.closest('[data-close-panel]');
+            if (closeTrigger) {
+                setTimeout(function () {
+                    if (_inBulk && !_transitioningItem && !getVisibleModal()) {
+                        endBulk(false);
+                    }
+                }, 50);
+            }
+        });
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && _inBulk && !_transitioningItem) {
+                setTimeout(function () {
+                    if (_inBulk && !_transitioningItem && !getVisibleModal()) {
+                        endBulk(false);
+                    }
+                }, 50);
+            }
         });
 
         // Legacy non-AJAX form submit while in bulk mode
@@ -355,16 +730,53 @@
     }
 
     function observeTable() {
-        var tbody = document.querySelector('tbody');
-        if (!tbody) return;
-        new MutationObserver(function () { onCheck(); })
-            .observe(tbody, { childList: true, subtree: true });
+        var root = document.querySelector('[data-hsnm-workspace]') || document.querySelector('main') || document.body;
+        if (!root) return;
+
+        var timer = null;
+        new MutationObserver(function (mutations) {
+            if (_isRestoring) return;
+            var shouldRestore = false;
+            for (var i = 0; i < mutations.length; i++) {
+                var m = mutations[i];
+                if (m.target && m.target.closest && m.target.closest('#bulk-edit-bar')) continue;
+                if (m.addedNodes && m.addedNodes.length > 0) {
+                    for (var j = 0; j < m.addedNodes.length; j++) {
+                        var n = m.addedNodes[j];
+                        if (n.nodeType === 1 && (
+                            n.matches && (n.matches('tr, tbody, table, [data-hsnm-refresh]') ||
+                            (n.querySelector && n.querySelector(ROW_CB_SELECTOR)))
+                        )) {
+                            shouldRestore = true;
+                            break;
+                        }
+                    }
+                }
+                if (shouldRestore) break;
+            }
+            if (!shouldRestore) return;
+            clearTimeout(timer);
+            timer = setTimeout(restoreDom, 0);
+        }).observe(root, { childList: true, subtree: true });
     }
 
+    // Public API for module-level bulk actions (export, print, batch update, etc.)
+    window.HSNMSelection = {
+        getIds       : getSelectedIds,
+        getItems     : getSelectedItems,
+        count        : function () { return _selectionOrder.length; },
+        clear        : deselectAll,
+        syncFromDom  : syncFromDom,
+        restoreDom   : restoreDom,
+        startBulkEdit: startBulk
+    };
+
     function init() {
+        loadSelection();
         injectBar();
         attachListeners();
         observeTable();
+        restoreDom();
         restoreSession();
     }
 

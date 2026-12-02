@@ -1461,125 +1461,107 @@ if (!$is_ajax) {
         <?php $IS_OUTSOURCED = true; require __DIR__ . '/../computers/_main_comp_panels.php'; ?>
 
         <!-- Control Bar -->
-        <div class="no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md" id="search-controls">
-            <form method="GET" class="flex flex-col gap-2">
-                <!-- Row 1: Sort + Pagination -->
-                <div class="flex items-center gap-2 flex-wrap justify-end">
-                    <select name="sort" onchange="this.form.submit()"
-                        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-400 text-xs rounded-xl px-4 py-2 focus:ring-2 focus:ring-primary">
-                        <option value="id_desc" <?= $sort_by === 'id_desc' ? 'selected' : '' ?>>Newest First</option>
-                        <option value="id_asc" <?= $sort_by === 'id_asc' ? 'selected' : '' ?>>Oldest First</option>
-                        <option value="user_asc" <?= $sort_by === 'user_asc' ? 'selected' : '' ?>>User (A-Z)</option>
-                        <option value="user_desc" <?= $sort_by === 'user_desc' ? 'selected' : '' ?>>User (Z-A)</option>
-                        <option value="dept_asc" <?= $sort_by === 'dept_asc' ? 'selected' : '' ?>>Location (A-Z)</option>
-                        <option value="dept_desc" <?= $sort_by === 'dept_desc' ? 'selected' : '' ?>>Location (Z-A)</option>
-                    </select>
-                    <?php if ($total_pages > 1): ?>
-                        <span class="text-xs text-slate-500">Page
-                            <?= $page ?> of
-                            <?= $total_pages ?>
-                        </span>
-                        <div
-                            class="flex h-9 bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] rounded-xl overflow-hidden">
-                            <a href="?page=<?= max(1, $page - 1) ?><?= $page_params ?>"
-                                class="px-3 flex items-center justify-center hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors border-r border-slate-200 dark:border-[#232b3d] <?= $page <= 1 ? 'pointer-events-none opacity-50' : '' ?>">
-                                <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                            </a>
-                            <a href="?page=<?= min($total_pages, $page + 1) ?><?= $page_params ?>"
-                                class="px-3 flex items-center justify-center hover:bg-white/5 text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-50' : '' ?>">
-                                <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                            </a>
-                        </div>
-                    <?php endif; ?>
-                    <select name="limit" onchange="this.form.submit()"
-                        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-400 text-xs rounded-xl px-4 py-2 focus:ring-2 focus:ring-primary">
-                        <option value="15" <?= $limit_param == '15' ? 'selected' : '' ?>>Show: 15</option>
-                        <option value="50" <?= $limit_param == '50' ? 'selected' : '' ?>>Show: 50</option>
-                        <option value="100" <?= $limit_param == '100' ? 'selected' : '' ?>>Show: 100</option>
-                        <option value="200" <?= $limit_param == '200' ? 'selected' : '' ?>>Show: 200</option>
-                        <option value="500" <?= $limit_param == '500' ? 'selected' : '' ?>>Show: 500</option>
-                        <option value="all" <?= $limit_param == 'all' ? 'selected' : '' ?>>Show: All</option>
-                    </select>
+        <section id="search-controls" aria-label="Filter computers" class="no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-sm">
+            <?php
+            // Detect which filter category is currently active
+            $active_cat_key = '';
+            $active_cat_val = '';
+            if ($status_filter      !== 'All' && $status_filter      !== '') { $active_cat_key = 'status';     $active_cat_val = $status_filter; }
+            elseif ($department_filter  !== 'All' && $department_filter  !== '') { $active_cat_key = 'department'; $active_cat_val = $department_filter; }
+            elseif ($printer_filter !== 'All' && $printer_filter     !== '') { $active_cat_key = 'printer';    $active_cat_val = $printer_filter; }
+            elseif ($printer_sn_filter !== 'All' && $printer_sn_filter !== '') { $active_cat_key = 'printer_sn'; $active_cat_val = $printer_sn_filter; }
+            elseif ($memory_filter  !== 'All' && $memory_filter      !== '') { $active_cat_key = 'memory';     $active_cat_val = $memory_filter; }
+            elseif ($os_filter      !== 'All' && $os_filter          !== '') { $active_cat_key = 'os';         $active_cat_val = $os_filter; }
+            elseif ($ms_office_filter!=='All' && $ms_office_filter   !== '') { $active_cat_key = 'ms_office';  $active_cat_val = $ms_office_filter; }
+            elseif ($checked_by_filter!=='All'&& $checked_by_filter  !== '') { $active_cat_key = 'checked_by'; $active_cat_val = $checked_by_filter; }
+
+            $filter_options = [
+                'status'     => ['Working', 'Maintenance', 'Transferred', 'Condemned'],
+                'department' => $departments,
+                'printer'    => $printers,
+                'printer_sn' => $printer_sns,
+                'memory'     => $memories,
+                'os'         => $os_values,
+                'ms_office'  => $ms_office_values,
+                'checked_by' => $checked_by_values,
+            ];
+            ?>
+            <form method="GET" class="flex flex-wrap items-center gap-gutter-sm">
+                <div class="relative flex-1 min-w-60 flex items-center">
+                    <span class="material-symbols-outlined absolute left-3 text-title-md text-light-outline dark:text-dark-outline pointer-events-none">search</span>
+                    <input type="search" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>"
+                        placeholder="Search user, IP, control #..."
+                        class="w-full pl-10 pr-3.5 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary">
                 </div>
-                <!-- Row 2: Category + Value filter -->
-                <div class="flex items-center gap-2 flex-wrap">
-                    <!-- Search -->
-                    <div class="relative">
-                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-500">search</span>
-                        <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>"
-                            placeholder="Search user, IP, control #..."
-                            class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-700 dark:text-slate-200 text-xs rounded-xl pl-9 pr-4 py-2 focus:ring-2 focus:ring-primary focus:border-transparent w-56">
-                    </div>
 
-                    <!-- Hidden inputs carry all active filter values on submit -->
-                    <input type="hidden" name="status"     id="hid_status"     value="<?= htmlspecialchars($status_filter) ?>">
-                    <input type="hidden" name="department" id="hid_department" value="<?= htmlspecialchars($department_filter) ?>">
-                    <input type="hidden" name="printer"    id="hid_printer"    value="<?= htmlspecialchars($printer_filter) ?>">
-                    <input type="hidden" name="printer_sn" id="hid_printer_sn" value="<?= htmlspecialchars($printer_sn_filter) ?>">
-                    <input type="hidden" name="memory"     id="hid_memory"     value="<?= htmlspecialchars($memory_filter) ?>">
-                    <input type="hidden" name="os"         id="hid_os"         value="<?= htmlspecialchars($os_filter) ?>">
-                    <input type="hidden" name="ms_office"  id="hid_ms_office"  value="<?= htmlspecialchars($ms_office_filter) ?>">
-                    <input type="hidden" name="checked_by" id="hid_checked_by" value="<?= htmlspecialchars($checked_by_filter) ?>">
+                <!-- Hidden inputs carry all active filter values on submit -->
+                <input type="hidden" name="status"     id="hid_status"     value="<?= htmlspecialchars($status_filter) ?>">
+                <input type="hidden" name="department" id="hid_department" value="<?= htmlspecialchars($department_filter) ?>">
+                <input type="hidden" name="printer"    id="hid_printer"    value="<?= htmlspecialchars($printer_filter) ?>">
+                <input type="hidden" name="printer_sn" id="hid_printer_sn" value="<?= htmlspecialchars($printer_sn_filter) ?>">
+                <input type="hidden" name="memory"     id="hid_memory"     value="<?= htmlspecialchars($memory_filter) ?>">
+                <input type="hidden" name="os"         id="hid_os"         value="<?= htmlspecialchars($os_filter) ?>">
+                <input type="hidden" name="ms_office"  id="hid_ms_office"  value="<?= htmlspecialchars($ms_office_filter) ?>">
+                <input type="hidden" name="checked_by" id="hid_checked_by" value="<?= htmlspecialchars($checked_by_filter) ?>">
 
-                    <?php
-                    // Detect which filter category is currently active
-                    $active_cat_key = '';
-                    $active_cat_val = '';
-                    if ($status_filter      !== 'All' && $status_filter      !== '') { $active_cat_key = 'status';     $active_cat_val = $status_filter; }
-                    elseif ($department_filter  !== 'All' && $department_filter  !== '') { $active_cat_key = 'department'; $active_cat_val = $department_filter; }
-                    elseif ($printer_filter !== 'All' && $printer_filter     !== '') { $active_cat_key = 'printer';    $active_cat_val = $printer_filter; }
-                    elseif ($printer_sn_filter !== 'All' && $printer_sn_filter !== '') { $active_cat_key = 'printer_sn'; $active_cat_val = $printer_sn_filter; }
-                    elseif ($memory_filter  !== 'All' && $memory_filter      !== '') { $active_cat_key = 'memory';     $active_cat_val = $memory_filter; }
-                    elseif ($os_filter      !== 'All' && $os_filter          !== '') { $active_cat_key = 'os';         $active_cat_val = $os_filter; }
-                    elseif ($ms_office_filter!=='All' && $ms_office_filter   !== '') { $active_cat_key = 'ms_office';  $active_cat_val = $ms_office_filter; }
-                    elseif ($checked_by_filter!=='All'&& $checked_by_filter  !== '') { $active_cat_key = 'checked_by'; $active_cat_val = $checked_by_filter; }
+                <!-- Step 1: Category dropdown -->
+                <select id="filter_cat_select" onchange="onCatChange(this.value)"
+                    class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                    <option value="">Filter by...</option>
+                    <option value="status"      <?= $active_cat_key==='status'    ?'selected':'' ?>>Status</option>
+                    <option value="department"  <?= $active_cat_key==='department' ?'selected':'' ?>>Location</option>
+                    <option value="printer"     <?= $active_cat_key==='printer'   ?'selected':'' ?>>Printer</option>
+                    <option value="printer_sn"  <?= $active_cat_key==='printer_sn'?'selected':'' ?>>Printer S/N</option>
+                    <option value="memory"      <?= $active_cat_key==='memory'    ?'selected':'' ?>>Memory</option>
+                    <option value="os"          <?= $active_cat_key==='os'        ?'selected':'' ?>>OS</option>
+                    <option value="ms_office"   <?= $active_cat_key==='ms_office' ?'selected':'' ?>>MS Office</option>
+                    <option value="checked_by"  <?= $active_cat_key==='checked_by'?'selected':'' ?>>Checked By</option>
+                </select>
 
-                    // Build options data for JS
-                    $filter_options = [
-                        'status'     => ['Working', 'Maintenance', 'Transferred', 'Condemned'],
-                        'department' => $departments,
-                        'printer'    => $printers,
-                        'printer_sn' => $printer_sns,
-                        'memory'     => $memories,
-                        'os'         => $os_values,
-                        'ms_office'  => $ms_office_values,
-                        'checked_by' => $checked_by_values,
-                    ];
-                    ?>
+                <!-- Step 2: Value dropdown (hidden until category chosen) -->
+                <select id="filter_val_select" onchange="applyFilterVal(this.value)"
+                    class="<?= $active_cat_key ? '' : 'hidden' ?> px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface cursor-pointer max-w-[180px]">
+                </select>
 
-                    <!-- Step 1: Category dropdown -->
-                    <select id="filter_cat_select"
-                        onchange="onCatChange(this.value)"
-                        class="bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-300 text-xs rounded-xl px-4 py-2 focus:ring-2 focus:ring-primary">
-                        <option value="">Filter by...</option>
-                        <option value="status"      <?= $active_cat_key==='status'    ?'selected':'' ?>>Status</option>
-                        <option value="department"  <?= $active_cat_key==='department' ?'selected':'' ?>>Location</option>
-                        <option value="printer"     <?= $active_cat_key==='printer'   ?'selected':'' ?>>Printer</option>
-                        <option value="printer_sn"  <?= $active_cat_key==='printer_sn'?'selected':'' ?>>Printer S/N</option>
-                        <option value="memory"      <?= $active_cat_key==='memory'    ?'selected':'' ?>>Memory</option>
-                        <option value="os"          <?= $active_cat_key==='os'        ?'selected':'' ?>>OS</option>
-                        <option value="ms_office"   <?= $active_cat_key==='ms_office' ?'selected':'' ?>>MS Office</option>
-                        <option value="checked_by"  <?= $active_cat_key==='checked_by'?'selected':'' ?>>Checked By</option>
-                    </select>
+                <select name="sort" onchange="this.form.submit()"
+                    class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-body text-body-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                    <option value="id_desc" <?= $sort_by === 'id_desc' ? 'selected' : '' ?>>Newest First</option>
+                    <option value="id_asc" <?= $sort_by === 'id_asc' ? 'selected' : '' ?>>Oldest First</option>
+                    <option value="user_asc" <?= $sort_by === 'user_asc' ? 'selected' : '' ?>>User (A-Z)</option>
+                    <option value="user_desc" <?= $sort_by === 'user_desc' ? 'selected' : '' ?>>User (Z-A)</option>
+                    <option value="dept_asc" <?= $sort_by === 'dept_asc' ? 'selected' : '' ?>>Location (A-Z)</option>
+                    <option value="dept_desc" <?= $sort_by === 'dept_desc' ? 'selected' : '' ?>>Location (Z-A)</option>
+                </select>
 
-                    <!-- Step 2: Value dropdown (hidden until category chosen) -->
-                    <select id="filter_val_select"
-                        onchange="applyFilterVal(this.value)"
-                        class="<?= $active_cat_key ? '' : 'hidden' ?> bg-white dark:bg-[#1a2130] border border-slate-200 dark:border-[#232b3d] text-slate-600 dark:text-slate-300 text-xs rounded-xl px-4 py-2 focus:ring-2 focus:ring-primary max-w-[200px]">
-                    </select>
+                <select name="limit" onchange="this.form.submit()"
+                    class="px-3 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                    <option value="15" <?= $limit_param == '15' ? 'selected' : '' ?>>15</option>
+                    <option value="50" <?= $limit_param == '50' ? 'selected' : '' ?>>50</option>
+                    <option value="100" <?= $limit_param == '100' ? 'selected' : '' ?>>100</option>
+                    <option value="200" <?= $limit_param == '200' ? 'selected' : '' ?>>200</option>
+                    <option value="500" <?= $limit_param == '500' ? 'selected' : '' ?>>500</option>
+                    <option value="all" <?= $limit_param == 'all' ? 'selected' : '' ?>>All</option>
+                </select>
 
-                    <!-- Active filter badge + clear -->
-                    <?php if ($active_cat_key): ?>
-                    <div class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary/10 border border-primary/30 text-primary text-xs font-semibold rounded-xl">
-                        <span class="material-symbols-outlined text-[13px]">filter_alt</span>
-                        <?= htmlspecialchars($active_cat_val) ?>
-                        <a href="?search=<?= urlencode($search_term) ?>&sort=<?= urlencode($sort_by) ?>&limit=<?= urlencode($limit_param) ?>"
-                           class="ml-1 text-primary/60 hover:text-red-500 transition-colors" title="Clear filter">
-                            <span class="material-symbols-outlined text-[14px]">close</span>
-                        </a>
-                    </div>
-                    <?php endif; ?>
+                <button type="submit"
+                    class="px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest cursor-pointer">
+                    Filter
+                </button>
+
+                <?php if ($search_term !== '' || $active_cat_key !== ''): ?>
+                    <a href="index.php" class="px-3 py-2 rounded bg-light-error-container/30 dark:bg-dark-error-container/30 text-light-error dark:text-dark-error font-label text-label-md hover:opacity-80">Clear</a>
+                <?php endif; ?>
+
+                <?php if ($active_cat_key): ?>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-light-primary-container/20 border border-light-primary/30 dark:border-dark-primary/30 text-light-primary dark:text-dark-primary font-label text-label-sm rounded">
+                    <span class="material-symbols-outlined text-[14px]">filter_alt</span>
+                    <?= htmlspecialchars($active_cat_val) ?>
+                    <a href="?search=<?= urlencode($search_term) ?>&sort=<?= urlencode($sort_by) ?>&limit=<?= urlencode($limit_param) ?>"
+                       class="ml-0.5 opacity-70 hover:text-light-error dark:hover:text-dark-error transition-colors" title="Clear filter">
+                        <span class="material-symbols-outlined text-[14px]">close</span>
+                    </a>
                 </div>
+                <?php endif; ?>
 
                 <!-- Embed all filter options as JSON for JS -->
                 <script>
@@ -1591,7 +1573,6 @@ if (!$is_ajax) {
                     const valSel = document.getElementById('filter_val_select');
                     if (!cat) { valSel.classList.add('hidden'); return; }
 
-                    // Populate value dropdown
                     const opts = _filterOpts[cat] || [];
                     valSel.innerHTML = '<option value="All">All</option>';
                     opts.forEach(function(v) {
@@ -1602,7 +1583,6 @@ if (!$is_ajax) {
                         valSel.appendChild(opt);
                     });
 
-                    // Reset the previous category's hidden input to 'All'
                     ['status','department','printer','printer_sn','memory','os','ms_office','checked_by'].forEach(function(k) {
                         if (k !== cat) {
                             const h = document.getElementById('hid_' + k);
@@ -1622,139 +1602,119 @@ if (!$is_ajax) {
                     if (form) form.submit();
                 }
 
-                // On page load: if a filter is active, populate the value dropdown
                 document.addEventListener('DOMContentLoaded', function() {
                     if (_activeCat) { onCatChange(_activeCat); }
                 });
                 </script>
             </form>
-        </div>
+        </section>
 
     <?php endif; // End non-AJAX header ?>
 
     <!-- Data Table -->
-    <div id="computer-table-container" data-hsnm-refresh="table"
-        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden transition-opacity duration-200">
+    <section id="computer-table-container" data-hsnm-refresh="table"
+        class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden flex flex-col transition-opacity duration-200">
         <div class="overflow-x-auto custom-scrollbar">
             <table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="bg-light-surface-container dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
-                        <th
-                            class="sticky-col-1 no-print px-2 py-1 w-8 text-center text-slate-500 bg-white dark:bg-[#1a2130] z-20">
+                        <th class="sticky-col-1 no-print py-3 px-3 w-10 text-center z-20">
                             <input type="checkbox" onclick="toggleAll(this)"
-                                class="rounded border-slate-200 dark:border-[#232b3d] bg-slate-50 dark:bg-[#101622] text-primary focus:ring-primary h-3 w-3">
+                                class="rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary">
                         </th>
-                        <th
-                            class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap min-w-[90px]">
-                            Control #</th>
-                        <th
-                            class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap min-w-[110px]">
-                            Location</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            End User</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            MR/PAR</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Status</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            IP Address</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Endpoint<br>Secure</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Firewall</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Checked By</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Encoded By</th>
-                        <th class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Remarks</th>
-                        <th class="no-print px-2 py-1 text-[10px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                            Last Edited By</th>
-                        <th
-                            class="px-2 py-1 text-[10px] font-bold text-slate-500 uppercase text-right whitespace-nowrap">
-                            Actions</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap min-w-[90px]">Control #</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap min-w-[110px]">Location</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">End User</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">MR/PAR</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Status</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">IP Address</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Endpoint Secure</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Firewall</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Checked By</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Encoded By</th>
+                        <th class="py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Remarks</th>
+                        <th class="no-print py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase whitespace-nowrap">Last Edited By</th>
+                        <th class="no-print py-3 px-3 font-label text-label-sm text-light-outline dark:text-dark-outline uppercase text-right whitespace-nowrap">Actions</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#232b3d]/50">
+                <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-body text-body-sm">
                     <?php if (empty($computers)): ?>
                         <tr>
-                            <td colspan="13" class="px-6 py-12 text-center text-slate-500">No computers found.</td>
+                            <td colspan="14" class="px-6 py-12 text-center text-light-outline dark:text-dark-outline">No computers found.</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($computers as $item): ?>
-                            <tr class="hover:bg-white/5 transition-colors text-[11px]" data-item='<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>'>
-                                <td class="no-print px-2 py-1 text-center">
+                            <tr class="hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors" data-item='<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>'>
+                                <td class="no-print py-2.5 px-3 text-center">
                                     <input type="checkbox" name="item_id[]" value="<?= $item['id'] ?>"
-                                        class="item-checkbox rounded border-slate-200 dark:border-[#232b3d] bg-slate-50 dark:bg-[#101622] text-primary focus:ring-primary h-3 w-3">
+                                        class="item-checkbox rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border-light-outline-variant dark:border-dark-outline-variant text-light-primary dark:text-dark-primary">
                                 </td>
-                                <td class="px-2 py-1 font-mono text-primary whitespace-nowrap cursor-pointer hover:bg-primary/10 hover:text-primary-dark transition-colors min-w-[90px]"
+                                <td class="py-2.5 px-3 font-mono font-semibold text-light-primary dark:text-dark-primary whitespace-nowrap cursor-pointer hover:underline min-w-[90px]"
                                     onclick='openEditModal(<?= htmlspecialchars(json_encode($item), ENT_QUOTES, "UTF-8") ?>)'
                                     title="Click to edit">
                                     <?= htmlspecialchars($item['control_number'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 text-slate-600 dark:text-slate-400 whitespace-nowrap min-w-[110px]">
+                                <td class="py-2.5 px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap min-w-[110px]">
                                     <?= htmlspecialchars($item['department'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 font-medium text-slate-900 dark:text-white whitespace-nowrap">
+                                <td class="py-2.5 px-3 font-medium text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
                                     <?= htmlspecialchars($item['end_user'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                <td class="py-2.5 px-3 font-mono text-light-outline dark:text-dark-outline whitespace-nowrap">
                                     <?= htmlspecialchars($item['mr_par'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 whitespace-nowrap">
+                                <td class="py-2.5 px-3 whitespace-nowrap">
                                     <?php
                                     $status_val = $item['status'] ?? 'Working';
                                     $status_class = match($status_val) {
-                                        'Working' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
-                                        'Maintenance' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-                                        'Transferred' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-                                        'Condemned' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-                                        default => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+                                        'Working' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-500 border border-emerald-500/20',
+                                        'Maintenance' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-500 border border-amber-500/20',
+                                        'Transferred' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/10 text-sky-500 border border-sky-500/20',
+                                        'Condemned' => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-500/10 text-red-400 border border-red-500/20',
+                                        default => 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-500/10 text-slate-400 border border-slate-500/20',
                                     };
                                     ?>
                                     <span class="<?= $status_class ?>">
                                         <?= htmlspecialchars($status_val) ?>
                                     </span>
                                     <?php if ($status_val === 'Transferred' && !empty($item['transferred_to'])): ?>
-                                        <div class="text-[9px] text-blue-500 mt-0.5">→ <?= htmlspecialchars($item['transferred_to']) ?></div>
+                                        <div class="text-[10px] text-sky-500 mt-0.5">&rarr; <?= htmlspecialchars($item['transferred_to']) ?></div>
                                     <?php endif; ?>
                                 </td>
-                                <td class="px-2 py-1 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                <td class="py-2.5 px-3 font-mono tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                                     <?= htmlspecialchars($item['ip_address'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 text-center whitespace-nowrap">
-                                    <span
-                                        class="<?= ($item['endpoint_secure'] ?? 'N') === 'Y' ? 'text-emerald-500 font-bold' : 'text-slate-500' ?>">
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                                    <span class="<?= ($item['endpoint_secure'] ?? 'N') === 'Y' ? 'text-light-primary dark:text-dark-primary font-semibold' : 'text-light-outline dark:text-dark-outline' ?>">
                                         <?= ($item['endpoint_secure'] ?? 'N') === 'Y' ? 'Yes' : 'No' ?>
                                     </span>
                                 </td>
-                                <td class="px-2 py-1 text-center whitespace-nowrap">
-                                    <span class="<?= ($item['firewall'] ?? 'N') === 'Y' ? 'inline-flex items-center gap-1 text-blue-500 font-bold' : 'text-slate-500' ?>">
+                                <td class="py-2.5 px-3 text-center whitespace-nowrap">
+                                    <span class="<?= ($item['firewall'] ?? 'N') === 'Y' ? 'inline-flex items-center gap-1 text-sky-500 font-semibold' : 'text-light-outline dark:text-dark-outline' ?>">
                                         <?php if (($item['firewall'] ?? 'N') === 'Y'): ?>
-                                        <span class="material-symbols-outlined text-[13px]">security</span> Yes
+                                        <span class="material-symbols-outlined text-[14px]">security</span> Yes
                                         <?php else: ?>No<?php endif; ?>
                                     </span>
                                 </td>
-                                <td class="px-2 py-1 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                <td class="py-2.5 px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                                     <?= htmlspecialchars($item['checked_by'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                <td class="py-2.5 px-3 text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                                     <?= htmlspecialchars($item['encoded_by'] ?: '-') ?>
                                 </td>
-                                <td class="px-2 py-1 text-slate-500 truncate max-w-[140px] whitespace-nowrap"
+                                <td class="py-2.5 px-3 text-light-outline dark:text-dark-outline truncate max-w-[160px] whitespace-nowrap"
                                     title="<?= htmlspecialchars((!empty($item['remarks_date']) ? date('M d, Y', strtotime($item['remarks_date'])) . ' — ' : '') . ($item['remarks'] ?? '')) ?>">
                                     <?php if (!empty($item['remarks_date'])): ?>
-                                        <span class="text-[10px] font-semibold text-primary/80"><?= date('M d, Y', strtotime($item['remarks_date'])) ?></span>
+                                        <span class="text-[11px] font-semibold text-light-primary dark:text-dark-primary"><?= date('M d, Y', strtotime($item['remarks_date'])) ?></span>
                                         <?php if (!empty($item['remarks'])): ?> &mdash; <?php endif; ?>
                                     <?php endif; ?>
                                     <?= htmlspecialchars($item['remarks'] ?: (!empty($item['remarks_date']) ? '' : '-')) ?>
                                 </td>
-                                <td class="no-print px-2 py-1 whitespace-nowrap">
+                                <td class="no-print py-2.5 px-3 text-light-outline dark:text-dark-outline whitespace-nowrap">
                                     <?php if (!empty($item['last_edited_by'])): ?>
-                                        <div class="text-[10px] font-semibold text-slate-700 dark:text-slate-300"><?= htmlspecialchars($item['last_edited_by']) ?></div>
-                                        <div class="text-[9px] text-slate-400"><?= date('M d, Y H:i', strtotime($item['last_edited_at'])) ?></div>
+                                        <span><?= htmlspecialchars($item['last_edited_by']) ?> &middot; <?= date('M d', strtotime($item['last_edited_at'])) ?></span>
                                     <?php else: ?>
-                                        <span class="text-slate-400 text-[10px]">—</span>
+                                        <span>&mdash;</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="no-print py-2.5 px-3 text-right whitespace-nowrap">
@@ -1781,82 +1741,42 @@ if (!$is_ajax) {
                 </tbody>
             </table>
         </div>
-    </div>
 
-    <?php if (!$is_ajax): ?>
         <!-- Bottom Pagination -->
-        <?php if ($total_pages > 1): ?>
-            <div data-hsnm-pagination
-                class="no-print px-gutter-md py-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between bg-light-surface-container-low dark:bg-dark-surface-container-low">
-                <div class="font-body text-body-sm text-light-outline dark:text-dark-outline tabular-nums">
-                    Showing <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                        <?= $offset + 1 ?>
-                    </span> to <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                        <?= min($offset + $limit, $total_items) ?>
-                    </span> of <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                        <?= $total_items ?>
-                    </span> results
-                </div>
-                <div class="flex items-center gap-2">
-                    <?php if ($total_pages > 1): ?>
+        <?php if ($total_items > 0): ?>
+            <footer data-hsnm-pagination class="no-print px-gutter-md py-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span class="font-body text-body-sm text-light-outline dark:text-dark-outline tabular-nums">
+                    Showing <?= number_format($offset + 1) ?> - <?= number_format(min($offset + $limit, $total_items)) ?> of <?= number_format($total_items) ?> results
+                </span>
+                <?php if ($total_pages > 1): ?>
+                    <div class="flex items-center gap-gutter-xs">
                         <a href="?page=1<?= $page_params ?>"
-                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>"
+                            class="px-2 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high <?= $page <= 1 ? 'pointer-events-none opacity-40' : '' ?>"
                             title="First Page">
-                            <span class="material-symbols-outlined text-[18px]">first_page</span>
+                            <span class="material-symbols-outlined text-title-sm">first_page</span>
                         </a>
-                    <?php endif; ?>
-
-                    <?php if ($page > 1): ?>
-                        <a href="?page=<?= $page - 1 ?><?= $page_params ?>"
-                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors">
-                            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                        </a>
-                    <?php else: ?>
-                        <button disabled class="p-2 text-light-outline/40 dark:text-dark-outline/40 cursor-not-allowed">
-                            <span class="material-symbols-outlined text-[18px]">chevron_left</span>
-                        </button>
-                    <?php endif; ?>
-
-                    <div class="flex items-center gap-1">
+                        <?php if ($page > 1): ?>
+                            <a href="?page=<?= $page - 1 ?><?= $page_params ?>" class="px-2.5 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-sm">&larr; Prev</a>
+                        <?php endif; ?>
                         <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
                             <a href="?page=<?= $i ?><?= $page_params ?>"
-                                class="w-8 h-8 flex items-center justify-center rounded text-label-md transition-colors <?= $i === $page ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
+                               class="px-2.5 py-1 rounded font-label text-label-sm tabular-nums <?= $i === $page ? 'bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high' ?>">
                                 <?= $i ?>
                             </a>
                         <?php endfor; ?>
-                    </div>
-
-                    <?php if ($page < $total_pages): ?>
-                        <a href="?page=<?= $page + 1 ?><?= $page_params ?>"
-                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors">
-                            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                        </a>
-                    <?php else: ?>
-                        <button disabled class="p-2 text-light-outline/40 dark:text-dark-outline/40 cursor-not-allowed">
-                            <span class="material-symbols-outlined text-[18px]">chevron_right</span>
-                        </button>
-                    <?php endif; ?>
-
-                    <?php if ($total_pages > 1): ?>
+                        <?php if ($page < $total_pages): ?>
+                            <a href="?page=<?= $page + 1 ?><?= $page_params ?>" class="px-2.5 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-sm">Next &rarr;</a>
+                        <?php endif; ?>
                         <a href="?page=<?= $total_pages ?><?= $page_params ?>"
-                            class="p-2 hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant rounded transition-colors <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>"
+                            class="px-2 py-1 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high <?= $page >= $total_pages ? 'pointer-events-none opacity-40' : '' ?>"
                             title="Last Page">
-                            <span class="material-symbols-outlined text-[18px]">last_page</span>
+                            <span class="material-symbols-outlined text-title-sm">last_page</span>
                         </a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        <?php else: ?>
-            <div data-hsnm-pagination class="no-print px-gutter-md py-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
-                <div class="font-body text-body-sm text-light-outline dark:text-dark-outline tabular-nums">
-                    Showing <span class="font-semibold text-light-on-surface dark:text-dark-on-surface">
-                        <?= number_format($total_items) ?>
-                    </span> result(s)
-                </div>
-            </div>
+                    </div>
+                <?php endif; ?>
+            </footer>
         <?php endif; ?>
-    <?php endif; // End !$is_ajax ?>
-</div>
+    </section>
 
 <?php if ($is_ajax): ?>
     <?php
@@ -1966,6 +1886,7 @@ if (!$is_ajax) {
     }
 
     // Live AJAX Search
+    let _osSearchController = null;
     function attachSearchListener() {
         const searchInput = document.getElementById('searchInput');
         if (!searchInput) return;
@@ -1984,26 +1905,16 @@ if (!$is_ajax) {
 
             clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => {
-                if (searchTerm.trim() === '') {
-                    // Empty search → redirect to clear results properly
-                    const searchParams = new URLSearchParams(window.location.search);
-                    searchParams.delete('search');
-                    searchParams.set('page', '1');
-                    window.location.href = '?' + searchParams.toString();
-                } else {
-                    fetchResults(searchTerm);
-                }
+                fetchResults(searchTerm.trim() === '' ? '' : searchTerm);
             }, 300); // 300ms debounce
         });
 
-        // Escape key clears the search box and resets view
+        // Escape key clears the search box and resets view without losing selection
         searchInput.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && this.value !== '') {
                 this.value = '';
-                const searchParams = new URLSearchParams(window.location.search);
-                searchParams.delete('search');
-                searchParams.set('page', '1');
-                window.location.href = '?' + searchParams.toString();
+                clearTimeout(debounceTimer);
+                fetchResults('');
             }
         });
     }
@@ -2021,18 +1932,26 @@ if (!$is_ajax) {
         // Add opacity to indicate loading
         container.classList.add('opacity-50');
 
-        // Construct URL with current filter states
+        if (_osSearchController) {
+            _osSearchController.abort();
+        }
+        _osSearchController = new AbortController();
+
         // Construct URL cleanly
         const currentUrl = new URL(window.location.protocol + '//' + window.location.host + window.location.pathname);
         const searchParams = new URLSearchParams(window.location.search);
 
-        searchParams.set('search', term);
+        if (term.trim() === '') {
+            searchParams.delete('search');
+        } else {
+            searchParams.set('search', term);
+        }
         searchParams.set('page', '1');
         searchParams.set('ajax', '1');
 
         const fetchUrl = currentUrl.pathname + '?' + searchParams.toString();
 
-        fetch(fetchUrl)
+        fetch(fetchUrl, { signal: _osSearchController.signal })
             .then(response => {
                 if (!response.ok) throw new Error('Network response was not ok');
                 return response.text();
@@ -2040,7 +1959,6 @@ if (!$is_ajax) {
             .then(html => {
                 if (html.includes('<!DOCTYPE html>')) {
                     console.warn('Full page received. Reloading...');
-                    // window.location.reload(); 
                     return;
                 }
 
@@ -2052,9 +1970,13 @@ if (!$is_ajax) {
 
                 // Update Browser URL without reloading
                 searchParams.delete('ajax');
-                window.history.replaceState({}, '', '?' + searchParams.toString());
+                const nextQs = searchParams.toString();
+                window.history.replaceState({}, '', nextQs ? ('?' + nextQs) : currentUrl.pathname);
+
+                document.dispatchEvent(new CustomEvent('hsnm:workspace-refreshed', { detail: { url: fetchUrl } }));
             })
             .catch(err => {
+                if (err && err.name === 'AbortError') return;
                 console.error('Search failed', err);
                 const currentContainer = document.getElementById('computer-table-container');
                 if (currentContainer) currentContainer.classList.remove('opacity-50');
@@ -2099,8 +2021,9 @@ if (!$is_ajax) {
     });
 
     function exportSelected() {
-        const checkboxes = document.querySelectorAll('.item-checkbox:checked');
-        const selectedIds = Array.from(checkboxes).map(cb => cb.value);
+        const selectedIds = (window.HSNMSelection && typeof window.HSNMSelection.getIds === 'function')
+            ? window.HSNMSelection.getIds()
+            : Array.from(document.querySelectorAll('.item-checkbox:checked')).map(cb => cb.value);
 
         if (selectedIds.length > 0) {
             // Export selected

@@ -568,7 +568,7 @@ require_once '../../includes/sidebar.php';
 
     <!-- Filter / Control Bar -->
     <div class="rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant p-gutter-md no-print">
-        <form method="GET" class="flex flex-wrap items-center gap-2">
+        <form method="GET" data-hsnm-filter-form class="flex flex-wrap items-center gap-2">
             <div class="relative flex-1 min-w-[200px]">
                 <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
                 <input type="text" name="search" id="searchInput" value="<?= htmlspecialchars($search_term) ?>" placeholder="Search Local#, IP, Dept, Building, Floor..." class="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#101622] border border-slate-200 dark:border-[#232b3d] text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-primary">
@@ -907,23 +907,7 @@ require_once '../../includes/sidebar.php';
         }
     }
 
-    // Live Search Sync
-    let searchTimeout;
-    const searchInput = document.getElementById('searchInput');
-    if (searchInput) {
-        searchInput.addEventListener('input', function () {
-            clearTimeout(searchTimeout);
-            searchTimeout = setTimeout(() => {
-                this.form.submit();
-            }, 500);
-        });
-        if (searchInput.value) {
-            const val = searchInput.value;
-            searchInput.value = '';
-            searchInput.value = val;
-            searchInput.focus();
-        }
-    }
+    // Live Search Sync is handled via [data-hsnm-filter-form] in hsnm-inline.js (AJAX without reload)
     function toggleAll(source) {
         const checkboxes = document.querySelectorAll('.item-checkbox');
         for (let i = 0; i < checkboxes.length; i++) {

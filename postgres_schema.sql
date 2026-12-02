@@ -9,11 +9,35 @@ CREATE TABLE IF NOT EXISTS users (
     password VARCHAR(255) NOT NULL,
     full_name VARCHAR(100),
     role VARCHAR(20) DEFAULT 'viewer' CHECK (role IN ('admin', 'editor', 'viewer')),
+    facility VARCHAR(50) DEFAULT 'main',
+    department VARCHAR(120),
+    module_access JSONB,
     is_active BOOLEAN DEFAULT TRUE,
     last_login TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Access Requests Table (Supervisor Approval / Access Control)
+CREATE TABLE IF NOT EXISTS access_requests (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    facility VARCHAR(50) DEFAULT 'main',
+    requested_role VARCHAR(50) DEFAULT 'viewer',
+    department VARCHAR(120),
+    status VARCHAR(20) DEFAULT 'Pending',
+    assigned_facility VARCHAR(50),
+    assigned_role VARCHAR(20),
+    reviewed_by VARCHAR(50),
+    review_note TEXT,
+    reviewed_at TIMESTAMP,
+    created_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_access_requests_status ON access_requests(status);
+CREATE INDEX IF NOT EXISTS idx_access_requests_facility ON access_requests(facility);
 
 -- Default Admin
 INSERT INTO users (username, password, full_name, role) VALUES

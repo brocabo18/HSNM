@@ -539,10 +539,10 @@ require_once '../../includes/sidebar.php';
                             <tr><td colspan="12" class="p-8 text-center text-slate-500 dark:text-slate-400">No queueing TVs found matching your search.</td></tr>
                         <?php else: ?>
                             <?php foreach ($qtvs as $tv): ?>
-                                <tr class="border-b border-slate-100 dark:border-[#232b3d]/50 hover:bg-slate-50 dark:hover:bg-[#1e2636]/50 transition-colors">
+                                <tr class="border-b border-slate-100 dark:border-[#232b3d]/50 hover:bg-slate-50 dark:hover:bg-[#1e2636]/50 transition-colors" data-item='<?= htmlspecialchars(json_encode($tv), ENT_QUOTES, "UTF-8") ?>'>
                                     <td class="p-4 text-center checkbox-col no-print">
                                         <div class="flex items-center justify-center">
-                                            <input type="checkbox" class="item-checkbox w-4 h-4 text-primary bg-slate-100 border-slate-300 rounded focus:ring-primary dark:bg-[#101622] dark:border-[#232b3d] transition-shadow cursor-pointer">
+                                            <input type="checkbox" value="<?= $tv['id'] ?>" class="item-checkbox w-4 h-4 text-primary bg-slate-100 border-slate-300 rounded focus:ring-primary dark:bg-[#101622] dark:border-[#232b3d] transition-shadow cursor-pointer">
                                         </div>
                                     </td>
                                     <td class="p-4 text-slate-900 dark:text-slate-200 font-medium"><?= htmlspecialchars($tv['location'] ?? '-') ?></td>
@@ -620,6 +620,7 @@ require_once '../../includes/sidebar.php';
             toggleInlinePanel('editQtvPanel', true, { focusSelector: '#edit_loc', resetDirtyFromCurrent: true });
         }
     }
+    window.openEditModal = editQTV;
 
     function toggleAllChecks(source) {
         let checkboxes = document.querySelectorAll('.item-checkbox');

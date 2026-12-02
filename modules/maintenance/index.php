@@ -671,7 +671,9 @@ function toggleAll(source){document.querySelectorAll('.item-checkbox').forEach(c
 let selectedPrintIds = [];
 
 function printSelected(){
-    const ids = [...document.querySelectorAll('.item-checkbox:checked')].map(c => c.value);
+    const ids = (window.HSNMSelection && typeof window.HSNMSelection.getIds === 'function')
+        ? window.HSNMSelection.getIds()
+        : [...document.querySelectorAll('.item-checkbox:checked')].map(c => c.value);
     if (ids.length === 0) {
         alert('Please select at least one maintenance record to print.');
         return;
@@ -802,6 +804,7 @@ function openViewModal(r){
             params.delete('ajax');
             const newUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
             window.history.replaceState({}, '', newUrl);
+            document.dispatchEvent(new CustomEvent('hsnm:workspace-refreshed', { detail: { url: newUrl } }));
         })
         .catch(err => {
             if (err.name !== 'AbortError') {

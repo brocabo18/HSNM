@@ -1189,12 +1189,13 @@ $monoInputClass = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg
 </main>
 
 <!-- Floating Bulk Bar -->
-<div id="floatingBulkBar" class="no-print fixed bottom-6 left-1/2 -translate-x-1/2 z-30 hidden bg-dark-surface-container/95 backdrop-blur text-dark-on-surface px-5 py-2.5 rounded-full shadow-2xl border border-dark-outline-variant flex items-center gap-4 text-xs">
+<div id="floatingBulkBar" class="no-print fixed bottom-6 left-1/2 -translate-x-1/2 z-30 hidden bg-dark-surface-container/95 backdrop-blur text-dark-on-surface px-5 py-2.5 rounded-full shadow-2xl border border-dark-outline-variant flex items-center gap-3 text-xs">
     <span class="font-bold"><span id="selectedCountText">0</span> selected</span>
+    <button type="button" onclick="if(window.HSNMSelection) window.HSNMSelection.startBulkEdit();" class="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer">Edit Selected</button>
     <button type="button" onclick="bulkSetStatus('available')" class="px-2.5 py-1 rounded-full bg-dark-surface-container-high hover:bg-dark-surface-container-highest text-dark-on-surface font-semibold cursor-pointer">Set Available</button>
     <button type="button" onclick="bulkSetStatus('active')" class="px-2.5 py-1 rounded-full bg-dark-primary-container text-dark-on-primary-container font-semibold cursor-pointer">Set Active</button>
     <button type="button" onclick="bulkDelete()" class="px-2.5 py-1 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold cursor-pointer">Delete</button>
-    <button type="button" onclick="clearSelection()" class="text-dark-outline hover:text-white cursor-pointer"><span class="material-symbols-outlined text-[16px]">close</span></button>
+    <button type="button" onclick="clearSelection()" title="Deselect All" class="text-dark-outline hover:text-white cursor-pointer"><span class="material-symbols-outlined text-[16px]">close</span></button>
 </div>
 
 <script>
@@ -1248,23 +1249,36 @@ function toggleSelectAll(master) {
     updateSelectedCount();
 }
 function updateSelectedCount() {
-    const selected = document.querySelectorAll('.row-checkbox:checked');
+    const count = (window.HSNMSelection && typeof window.HSNMSelection.count === 'function')
+        ? window.HSNMSelection.count()
+        : document.querySelectorAll('.row-checkbox:checked').length;
     const bar = document.getElementById('floatingBulkBar');
     const text = document.getElementById('selectedCountText');
-    if (selected.length > 0) {
-        text.textContent = selected.length;
-        bar.classList.remove('hidden');
+    if (window.HSNM_BULK_ACTIVE) {
+        if (bar) bar.classList.add('hidden');
+        return;
+    }
+    if (count > 0) {
+        if (text) text.textContent = count;
+        if (bar) bar.classList.remove('hidden');
     } else {
-        bar.classList.add('hidden');
+        if (bar) bar.classList.add('hidden');
     }
 }
 function clearSelection() {
+    if (window.HSNMSelection && typeof window.HSNMSelection.clear === 'function') {
+        window.HSNMSelection.clear();
+        return;
+    }
     document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
     const master = document.getElementById('selectAllCheckbox');
     if (master) master.checked = false;
     updateSelectedCount();
 }
 function getSelectedIds() {
+    if (window.HSNMSelection && typeof window.HSNMSelection.getIds === 'function') {
+        return window.HSNMSelection.getIds().join(',');
+    }
     return Array.from(document.querySelectorAll('.row-checkbox:checked')).map(cb => cb.value).join(',');
 }
 function sendBulkAjax(fd) {

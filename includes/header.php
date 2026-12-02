@@ -422,24 +422,24 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
         }
 
         // Global Modal & Inline Panel Dirty Form Handling
-        let isFormDirty = false;
+        window.isFormDirty = false;
 
         document.addEventListener('input', (e) => {
             const form = e.target.closest('form');
             if (form && (form.closest('.fixed.inset-0.z-50') || form.closest('.hsnm-inline-panel'))) {
-                isFormDirty = true;
+                window.isFormDirty = true;
             }
         });
 
         document.addEventListener('change', (e) => {
             const form = e.target.closest('form');
             if (form && (form.closest('.fixed.inset-0.z-50') || form.closest('.hsnm-inline-panel'))) {
-                isFormDirty = true;
+                window.isFormDirty = true;
             }
         });
 
         function resetDirtyState() {
-            isFormDirty = false;
+            window.isFormDirty = false;
         }
         window.resetDirtyState = resetDirtyState;
 
@@ -502,7 +502,7 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 }
                 return true;
             } else if (!shouldOpen && !isHidden) {
-                if (force || !isFormDirty || confirm("You have unsaved changes. Are you sure you want to discard them?")) {
+                if (force || !window.isFormDirty || confirm("You have unsaved changes. Are you sure you want to discard them?")) {
                     panel.classList.add('hidden');
                     document.querySelectorAll('[aria-controls="' + id + '"]').forEach(function (btn) {
                         btn.setAttribute('aria-expanded', 'false');
@@ -534,7 +534,7 @@ if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
                 resetDirtyState();
                 el.classList.remove('hidden');
             } else {
-                if (force || !isFormDirty || confirm("You have unsaved changes. Are you sure you want to discard them?")) {
+                if (force || !window.isFormDirty || confirm("You have unsaved changes. Are you sure you want to discard them?")) {
                     el.classList.add('hidden');
                     resetDirtyState();
                 }

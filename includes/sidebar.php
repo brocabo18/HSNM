@@ -312,11 +312,40 @@ $subActive = 'bg-light-surface-container-high dark:bg-dark-surface-container-hig
         <?php endif; ?>
 
         <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
-            <a class="<?= $navBase ?> <?= $active_page === 'settings' ? $navActive : $navInactive ?>"
+            <?php
+            $ar_pending = 0;
+            try {
+                if (isset($pdo) && $pdo) {
+                    $ar_q = $pdo->query("SELECT COUNT(*) FROM access_requests WHERE status = 'Pending'");
+                    $ar_pending = (int)$ar_q->fetchColumn();
+                }
+            } catch (Exception $ar_e) {}
+            $is_access_ctrl_tab = ($active_page === 'settings' && (($_GET['tab'] ?? '') === 'access_control'));
+            ?>
+            <a class="<?= $navBase ?> justify-between <?= ($active_page === 'settings' && !$is_access_ctrl_tab) ? $navActive : $navInactive ?>"
                 href="<?= BASE_URL ?>/modules/settings/">
-                <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
-                <span class="font-label text-label-md">Settings</span>
+                <span class="flex items-center gap-gutter-sm min-w-0">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+                    <span class="font-label text-label-md">Settings</span>
+                </span>
+                <span data-hsnm-refresh="access-badge" id="nav-settings-pending-wrap">
+                    <?php if ($ar_pending > 0): ?>
+                        <span class="px-1.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm tabular-nums leading-none"><?= $ar_pending ?></span>
+                    <?php endif; ?>
+                </span>
             </a>
+            <div class="pl-5 flex flex-col gap-gutter-xs">
+                <a class="<?= $subBase ?> justify-between <?= $is_access_ctrl_tab ? $subActive : $subInactive ?>"
+                    href="<?= BASE_URL ?>/modules/settings/?tab=access_control"
+                    title="Access Control — Supervisor Approval">
+                    <span>Access Control</span>
+                    <span data-hsnm-refresh="access-sub-badge" id="nav-pending-badge-wrap">
+                        <?php if ($ar_pending > 0): ?>
+                            <span id="nav-pending-badge" class="px-1.5 py-0.5 rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container font-label text-label-sm tabular-nums leading-none"><?= $ar_pending ?></span>
+                        <?php endif; ?>
+                    </span>
+                </a>
+            </div>
         <?php endif; ?>
 
         <?php if (canAccessModule('changelog')): ?>
