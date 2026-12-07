@@ -1,7 +1,7 @@
 # Hardware & Security Network Management (HSNM)
 ## Official Operations & User Manual (SOP Manual)
-**Version:** v1.16.0  
-**Last Updated:** November 23, 2026  
+**Version:** v1.16.x (`v1.16.0+`)  
+**Last Updated:** December 3, 2026  
 **Target Audience:** Hospital IT Staff, Network Administrators, Property Custodians, and Technical Support Personnel  
 **Web Portal:** `http://ihoms/HSNM` *(or `http://192.163.10.11/HSNM`)*
 
@@ -21,10 +21,13 @@
    - [3.6 Bulk CSV Importing](#36-bulk-csv-importing)
    - [3.7 Supervisor Approval Queue (SOP)](#37-supervisor-approval-queue-sop)
    - [3.8 Trash & Restore (Soft-Delete Recycle Bin)](#38-trash--restore-soft-delete-recycle-bin)
+   - [3.9 Persistent Multi-Search Selection & Bulk Edit](#39-persistent-multi-search-selection--bulk-edit)
 4. [Multi-Facility Satellite Management (JASMC-ST, JASMC-VT, DOH-JBL-CMC)](#4-multi-facility-satellite-management-jasmc-st-jasmc-vt-doh-jbl-cmc)
    - [4.1 Satellite Workstation Inventories](#41-satellite-workstation-inventories)
    - [4.2 Satellite IP Address Inventories](#42-satellite-ip-address-inventories)
    - [4.3 Cross-Facility Top Switcher Tabs](#43-cross-facility-top-switcher-tabs)
+   - [4a. Outsourced / Donated Equipment Inventories](#4a-outsourced--donated-equipment-inventories)
+   - [4b. DHCP Computers Management (`/modules/ips_dhcp/`)](#4b-dhcp-computers-management-modulesips_dhcp)
 5. [Capital Asset Inventory Management](#5-capital-asset-inventory-management)
    - [5.1 One-Click Computer to Asset Synchronization](#51-one-click-computer-to-asset-synchronization)
    - [5.2 Managing Property Assets & Financial Valuation](#52-managing-property-assets--financial-valuation)
@@ -69,33 +72,28 @@ flowchart LR
    *(If your workstation has not yet acquired the local DNS settings, use `http://192.163.10.11/HSNM`).*
 
 ### Interface Layout
-- **Left Navigation Sidebar**: Contains categorized links to all authorized modules. The bottom includes a **Theme Toggle** (Dark / Light mode) and your user profile with the current version badge (`v1.15.6`).
-- **Top Control Bar**: Provides action buttons (Add Record, Export Excel, Export CSV, Import CSV, Print) alongside summary KPI cards.
-- **Search & Filter Bar**: Real-time keyword filter and dropdown selectors for status, department, and sort order.
-- **Data Table**: Features sticky header columns, 15 records per page default pagination, interactive status badges, and action toolbars.
+- **Left Navigation Sidebar**: Contains categorized links to all authorized modules with live badge counters (DHCP count, Pending Supervisor Approvals, Trash items, Pending Access Requests). The bottom includes a **Theme Toggle** (Dark / Light mode) and your user profile with the current version badge (`v1.16.x`).
+- **Top Control Bar & Inline Focus Mode**: Displays contextual action buttons (`+ Add`, `Export Excel`, `Export CSV`, `Import CSV`, `Print`) alongside summary KPI cards. Clicking **+ Add**, **Edit**, or **Import** opens an **Inline AJAX Panel** directly inside the workspace and automatically hides the background filter bar, data table, and pagination so you can focus cleanly without modal popups.
+- **Search & Filter Bar**: Real-time keyword filter and unified category/value filter controls alongside sort order and rows-per-page selectors.
+- **Data Table**: Features sticky header columns, 15 records per page default pagination, row checkboxes for persistent bulk editing, interactive status badges, and action toolbars.
 
 ### 1.2 Executive Dashboard Overview
 The central dashboard (`/`) acts as the operations command center:
-- **Top Metrics Ribbon**: Real-time summary of Total Tracked Endpoints, Hospital IP Allocation percentage, Total Satellite Units deployed, and System Sync Integrity status.
+- **Top Header & Deep-Link Quick Actions**: System operational status indicator plus one-click shortcuts (`Add Router`, `Sync Check`, `Add Computer`) that jump straight into the target module with its Add inline panel already open.
+- **Top Metric & Alert Strip**: Real-time 4-card summary of **Tracked Devices** (main vs. satellite), **IP Allocation** percentage bar, **Offline Routers** alert card, and **Sync Discrepancies** counter.
 - **Isolated Query Resilience**: Metric counts run in isolated evaluation blocks, ensuring that temporary modifications or single-table maintenance tasks never cascade or zero out other dashboard cards.
-- **Central Computers Card**: Total workstations with categorized status counts (`Working`, `Maintenance`, `Transferred`, `Condemned`).
-- **Satellite Hospital Inventories Hub**: Interactive facility cards linking directly to:
-  - **JASMC &mdash; Sto. Tomas (`JASMC-ST`)**
-  - **JASMC &mdash; Victoria Tarlac (`JASMC-VT`)**
-  - **DOH-JBL Children's Medical Center (`DOH-JBL-CMC`)**
-- **Asset Inventory Card**: Active equipment count and total capital procurement valuation in Philippine Pesos (₱).
-- **Preventive Maintenance Card**: Total digital inspections conducted, average fleet health score (%), and flagged units requiring corrective action.
-- **Quick Action Shortcuts**: Fast 1-click dialogs to schedule PM audits, register assets, add workstations, or verify data synchronization.
+- **Operations Grid**: Organized cards for **Network Infrastructure** (Routers, Switches, IP & DHCP Pools), **Central & Satellite Computers** (`JASMC-ST`, `JASMC-VT`, `DOH-JBL-CMC`), **Asset Inventory & Valuation**, **Preventive Maintenance Health**, and **Recent Activity**.
 
 ---
 
 ## 2. Authentication & Session Security
 
-### 2.1 Logging In
+### 2.1 Command Split Login & Facility Routing
 1. Navigate to `http://ihoms/HSNM/login`.
-2. Enter your assigned **Username** and **Password**.
-3. Click **Sign In**.
-4. Upon validation, your role and permitted modules are loaded into your session, and you are routed to the Executive Dashboard.
+2. The **Command Split** login screen displays live infrastructure metrics (Tracked Devices, Access Points online, PM Health) on the left and the authentication form on the right:
+   - **Sign In**: Enter your **Username**, **Password**, and select your target **Facility** (`Main Facility`, `JASMC-ST`, `JASMC-VT`, or `DOH-JBL-CMC`), then click **Sign In**. You are routed directly to that facility's workspace if authorized.
+   - **Request Approval (`?mode=register`)**: New staff without credentials can click **Request Approval**, submit their Full Name, Preferred Username, Facility, Requested Role, and Department, and receive a `#SA-XXXX` tracking ticket for supervisor review in **Settings → Access Control**.
+   - **Forgot Password (`?mode=forgot`)**: Submit your username or registered IHOMS email to log a credential recovery request for your IHOMS supervisor / Support Desk (Ext. 132).
 
 ### 2.2 Session Security & Timeout
 - **30-Minute Idle Timeout**: To comply with healthcare information security standards, inactive sessions expire after 30 minutes. You will be redirected to the login screen with an expiration alert.
@@ -104,7 +102,7 @@ The central dashboard (`/`) acts as the operations command center:
 ### 2.3 Logging Out
 Always log out before stepping away from your terminal:
 1. Locate your user card at the bottom of the left sidebar.
-2. Click the red **Logout** button.
+2. Click the **Logout** button.
 3. The server immediately invalidates your session cookie.
 
 ---
@@ -115,13 +113,12 @@ Accessible via **Sidebar → Computers** (`/modules/computers/`).
 
 ### 3.1 Searching, Filtering & Pagination
 - **Live Search**: Type into the search input box. Workstations matching the user name, control number, serial number, IP address, or MAC address filter dynamically. **MAC addresses can be searched using either colon (`00:1A:2B:3C:4D:5E`) or hyphen (`00-1A-2B-3C-4D-5E`) notation** — the system normalizes the format automatically.
-- **Status Filter**:
-  - `All Status` (Displays all records)
+- **Unified Category Filter Bar**: Choose a filter category (`Status`, `Department`, `Printer`, `Printer S/N`, `Memory`, `OS`, `MS Office`, or `Checked By`) and select the matching value from the adjacent dropdown; selections apply cleanly alongside Sort and Rows Per Page (`15`, `50`, `100`, `200`, `500`, `All`).
+- **Status Values**:
   - `Working` (Workstations active in headquarters)
-  - `Maintenance` (Units currently in repair or undergo PMS)
+  - `Maintenance` (Units currently in repair or undergoing PMS)
   - `Transferred` (Units relocated to satellite branches)
   - `Condemned` (Decommissioned or scrap units)
-- **Rows Per Page**: Defaulted to **15** rows per page for rapid loading. Expandable to 50, 100, or All rows.
 
 ---
 
@@ -271,6 +268,18 @@ The **Trash** module is accessible from the **sidebar** (red badge shows the num
 
 ---
 
+### 3.9 Persistent Multi-Search Selection & Bulk Edit
+HSNM allows you to gather rows across **multiple different searches or pages** before editing or exporting them:
+1. Check one or more rows on the current table view.
+2. Perform another live search or switch pages — your earlier checked items remain saved in your browser session (`sessionStorage`) and appear in the floating **Bulk Bar** at the bottom of the screen.
+3. Click the **selected count pill** in the floating bar to inspect all collected items or remove individual items without losing the rest.
+4. Click **Edit Selected** to open the inline edit panel in sequential **Bulk Edit Mode**:
+   - Step through selected records using **Prev** and **Next** buttons.
+   - If you modified any fields, clicking **Prev** or **Next** automatically saves the current record via AJAX before loading the next one.
+   - Saving the final record completes the bulk edit session and clears the selection.
+
+---
+
 ## 4. Multi-Facility Satellite Management (JASMC-ST, JASMC-VT, DOH-JBL-CMC)
 
 HSNM provides dedicated subsystems for each affiliated health facility:
@@ -295,14 +304,15 @@ HSNM provides dedicated subsystems for each affiliated health facility:
   - ↳ **JASMC-VT** (`/modules/ips_jasmc_vt/`)
   - ↳ **DOH-JBL-CMC** (`/modules/ips_doh_jbl_cmc/`)
   - ↳ 🤝 **Outsourced IPs** (`/modules/ips_outsourced/`)
+  - ↳ **DHCP** (`/modules/ips_dhcp/`)
 - Tracks local static IP allocations, MAC addresses, device types, and departments at each remote facility.
 - The **Outsourced IPs** module filters the main `ips` table by `JBL-OS-` control number prefix.
 
 ### 4.3 Cross-Facility Top Switcher Tabs
 Both Computer and IP modules feature unified top navigation tabs (`satellite_computer_tabs.php` and `satellite_ip_tabs.php`):
-- Switch between **Hospital (Main)**, **JASMC-ST**, **JASMC-VT**, **DOH-JBL-CMC**, and **Outsourced** with 1 click.
+- Switch between **Hospital (Main)**, **JASMC-ST**, **JASMC-VT**, **DOH-JBL-CMC**, **Outsourced**, and **DHCP** *(on IP tabs)* with 1 click.
 - Each tab displays a live, real-time counter pill showing total registered units.
-- The **Main** IP tab counter includes all records (including JBL-OS- outsourced records). The **Outsourced** tab shows only the JBL-OS- subset.
+- The **Main** IP tab counter includes all records (including JBL-OS- outsourced records). The **Outsourced** tab shows only the JBL-OS- subset, and the **DHCP** tab shows active computers currently set to DHCP.
 
 ---
 
@@ -335,6 +345,25 @@ The **Outsourced** modules track equipment and IP addresses managed by external 
 ### Exporting Outsourced Records
 - **Export Excel / Export CSV** in the Outsourced modules are **scoped to `JBL-OS-%` records only** — exports will not include non-outsourced equipment.
 - To export the full inventory including outsourced records, use the main **Computers** or **IP Addresses** module export instead.
+
+---
+
+## 4b. DHCP Computers Management (`/modules/ips_dhcp/`)
+
+The **DHCP** module under **IP Addresses** tracks all active (non-deleted) workstations in Computer Inventory whose IP address is set to `DHCP`.
+
+### Accessing DHCP Computers
+1. Click **IP Addresses → DHCP** in the sidebar (live badge displays the current DHCP workstation count), or click the **DHCP** tab in the IP switcher bar.
+2. URL: `http://ihoms/HSNM/modules/ips_dhcp/`
+
+### Assigning a Static IP to a DHCP Workstation
+1. Locate the workstation using Search, Status, or Department filters.
+2. Click **Assign Static IP** on the row to open the inline assignment panel.
+3. Enter the new **IPv4 Address** (or keep `'DHCP'`/`'Obtain'`/`'WiFi'`), verify/update the **MAC Address**, and add optional **Remarks**.
+4. Click **Save Assignment**:
+   - The system verifies the IP/MAC against both active computers and pending approvals.
+   - Updates the workstation record, registers the IP in **IP Addresses**, and updates the **Asset Registry** automatically.
+5. Click **Export Excel** or **Export CSV** to export the scoped DHCP workstation roster.
 
 ---
 
@@ -486,22 +515,25 @@ Accessible via **Sidebar → MS Office** (`/modules/office/`).
 
 - **Reports (`/modules/reports/`)**: Cross-tabular analytics by department, building, floor, and hardware specs.
 - **Audit Logs (`/modules/logs/`)**: Complete audit trail showing who made changes, the exact before-and-after diffs, and IP addresses.
-- **Changelog (`/modules/changelog/`)**: Displays active system version (`v1.15.6`) and tracks codebase modifications using MD5 checksum scans.
+- **Changelog (`/modules/changelog/`)**: Displays active system version (`v1.16.x`) and tracks codebase modifications using MD5 checksum scans that automatically increment semantic patch versions.
 
 ---
 
-## 13. Administrator Guide: User Management & Cloud Data Sync 2.0
+## 13. Administrator Guide: User Management, Access Control & Cloud Data Sync 2.0
 
-### 13.1 User Management & Permission Checkboxes
+### 13.1 User Management & Access Control (Supervisor Approval)
 *(Restricted to Admin role)*
 1. Navigate to **Sidebar → Settings** (`/modules/settings/`).
-2. Click **Add User** or **Edit** on an existing user.
-3. Check the specific modules the user is authorized to access.
-4. Save the user. Permissions are applied instantly on their next page load.
+2. **Users Tab**:
+   - Click **Add User** or **Edit** on an existing user to open the inline user panel.
+   - Assign **Username**, **Password**, **Role** (`Admin`, `Editor`, `Viewer`), **Facility** (`Main Facility`, `JASMC-ST`, `JASMC-VT`, `DOH-JBL-CMC`), **Department**, and check authorized **Modules**.
+3. **Access Control Tab (`?tab=access_control`)**:
+   - Located directly under **Settings → Access Control** in the sidebar (live badge displays pending requests from `login.php?mode=register`).
+   - Review pending requests (`#SA-XXXX`), optionally adjust the assigned **Facility** or **Role**, and click **Approve** (auto-provisions the user account and generates a temporary password `HSNM-XXXXXX` to share securely) or **Reject** with a review note.
 
 ### 13.2 Cloud Data Synchronization Protocol (`sync_neon.php`)
-1. Click **Data Sync** in the sidebar.
-2. Review the 22-table comparison summary (Local vs. Neon Cloud records).
+1. Click **Data Sync** in the sidebar (integrated inside the standard HSNM layout with Admin role protection).
+2. Review the multi-table comparison summary (Local vs. Neon Cloud records).
 3. If syncing deletions, check **Allow Deletion Sync**.
 4. Click **Execute Synchronization**.
 5. The engine executes schema checks, column type intersections, match-key updates, and deletion reconciliation with live terminal logs.

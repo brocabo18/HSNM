@@ -1,11 +1,11 @@
 # HSNM — System Walkthrough Guide
 
-[![Version](https://img.shields.io/badge/version-1.16.0-blue.svg)](modules/changelog/)
+[![Version](https://img.shields.io/badge/version-1.16.x-blue.svg)](modules/changelog/)
 [![PHP](https://img.shields.io/badge/PHP-8.1+-777BB4.svg?logo=php&logoColor=white)](https://www.php.net/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v3-38B2AC.svg?logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 
-> **Hardware & Security Network Management (HSNM)** &mdash; an enterprise healthcare IT infrastructure, network operations, property asset lifecycle, and preventive maintenance audit platform built on native PHP 8.1+ and PostgreSQL 15+ (XAMPP stack), styled with Tailwind CSS.
+> **Hardware & Security Network Management (HSNM)** &mdash; an enterprise healthcare IT infrastructure, network operations, property asset lifecycle, and preventive maintenance audit platform built on native PHP 8.1+ and PostgreSQL 15+ (XAMPP stack), styled with Tailwind CSS (Material Design 3 tokens).
 
 ---
 
@@ -23,6 +23,7 @@
    - [7.3 Multi-Facility Satellite Computers (`jasmc_st`, `jasmc_vt`, `doh_jbl_cmc`)](#73-multi-facility-satellite-computers-jasmc_st-jasmc_vt-doh_jbl_cmc)
    - [7.3a Outsourced Inventory Module Architecture](#73a-outsourced-inventory-module-architecture)
    - [7.4 Hospital & Satellite IP Address Management](#74-hospital--satellite-ip-address-management)
+   - [7.4a DHCP Computers Module (`modules/ips_dhcp/`)](#74a-dhcp-computers-module-modulesips_dhcp)
    - [7.5 Capital Asset Registry (`modules/assets/`)](#75-capital-asset-registry-modulesassets)
    - [7.6 Preventive Maintenance (PM) Suite (`modules/maintenance/`)](#76-preventive-maintenance-pm-suite-modulesmaintenance)
    - [7.7 Network Hardware: Routers & Switches](#77-network-hardware-routers--switches)
@@ -30,11 +31,12 @@
    - [7.9 Software Licensing: Microsoft Office (`modules/office/`)](#79-software-licensing-microsoft-office-modulesoffice)
    - [7.10 Endpoint Security & Firewall Compliance (`modules/firewall/`)](#710-endpoint-security--firewall-compliance-modulesfirewall)
    - [7.11 Hospital Auxiliaries (Printers, PABX, Queueing TV, ICS, Links)](#711-hospital-auxiliaries-printers-pabx-queueing-tv-ics-links)
-   - [7.12 Administration, Auditing & Reports (Logs, Settings, Changelog, Reports)](#712-administration-auditing--reports-logs-settings-changelog-reports)
+   - [7.12 Administration, Auditing & Access Control (Logs, Settings, Changelog, Reports)](#712-administration-auditing--access-control-logs-settings-changelog-reports)
    - [7.13 Cloud Database Synchronization Engine 2.0 (`sync_neon.php`)](#713-cloud-database-synchronization-engine-20-sync_neonphp)
    - [7.14 Supervisor Approval Queue (`modules/supervisor_approval/`)](#714-supervisor-approval-queue-modulessupervisor_approval)
    - [7.15 Trash / Recycle Bin (`modules/trash/`)](#715-trash--recycle-bin-modulestrash)
-8. [Database Schema & Data Dictionary (All 22 Tables)](#8-database-schema--data-dictionary-all-22-tables)
+   - [7.16 Material Design Inline AJAX Panels & Persistent Bulk Edit](#716-material-design-inline-ajax-panels--persistent-bulk-edit)
+8. [Database Schema & Data Dictionary](#8-database-schema--data-dictionary)
 9. [Back-End Architectural Patterns](#9-back-end-architectural-patterns)
 10. [Security Hardening & Zero-Hardcoding Architecture](#10-security-hardening--zero-hardcoding-architecture)
 11. [Operational Runbook & Deployment Guide](#11-operational-runbook--deployment-guide)
@@ -96,24 +98,27 @@ flowchart TD
 
 ```
 c:/xampp/htdocs/HSNM/
-├── config.php                     # Central bootstrap: DB connection, RBAC, CSRF, & audit helpers
-├── index.php                      # Executive dashboard with isolated query metrics
-├── login.php                      # Authentication gateway with session timeout enforcement
+├── config.php                     # Central bootstrap: DB, RBAC, CSRF, audit, prefix & change detection
+├── index.php                      # Redesigned Executive Dashboard with deep-link quick actions
+├── login.php                      # Command Split login (Sign In, Request Access, Forgot Password)
 ├── logout.php                     # Session termination, cookie invalidation, & redirect handling
 ├── db_compare.php                 # Database schema & row-count comparator (Local vs. Cloud)
-├── sync_neon.php                  # Multi-table cloud synchronization engine 2.0 with unique constraint handling
+├── sync_neon.php                  # Cloud sync engine 2.0 (sidebar-integrated, JSON shutdown hardened)
 ├── run_status_migration.php       # Interactive database schema migration executor
 ├── run_computers_to_assets_sync.php # One-click computer to asset registry migration & PMS seeding runner
 ├── README.md                      # System overview and quick-start guide
 ├── SYSTEM_DOCUMENTATION.md        # Detailed technical architecture and system manual
 ├── USER_MANUAL.md                 # User operations and standard operating procedures (SOP)
-├── walkthrough.md                 # Developer & architecture walkthrough guide
-├── System Walkthrough Guide.md    # Canonical developer guide mirror (this document)
+├── walkthrough.md                 # Developer & architecture walkthrough guide (this document)
+├── System Walkthrough Guide.md    # Canonical developer guide mirror
 ├── assets/                        # Offline styling, local fonts, and icons
 │   ├── css/fonts.css              # Self-hosted typography stylesheets
 │   ├── fonts/                     # WOFF2 binaries (Inter, Material Symbols)
 │   └── js/tailwind.js             # Standalone Tailwind CSS JavaScript bundle
 ├── database/                      # SQL migrations, baseline exports, and diagnostic tools
+│   ├── add_access_control_tables.sql        # Access Requests table & users facility/department columns
+│   ├── add_supervisor_approval.sql          # pending_computers staging queue table
+│   ├── add_trash_module.sql                 # Soft-delete columns & trash_log table
 │   ├── add_status_and_satellite_tables.sql  # Schema for satellite computer inventories & status columns
 │   ├── add_satellite_ip_tables.sql          # Schema for satellite IP inventories (ST, VT, CMC)
 │   ├── add_assets_maintenance_tables.sql    # Schema for assets and PM checklists
@@ -122,24 +127,34 @@ c:/xampp/htdocs/HSNM/
 │   ├── widen_status_and_flag_columns.sql    # Column width extensions
 │   └── schema_export.sql                    # Full baseline database export
 ├── includes/                      # Global UI components & shared partials
-│   ├── header.php                 # Meta tags, stylesheets, top navbar, & theme toggle
-│   ├── sidebar.php                # Left navigation tree with RBAC visibility controls & version badge
-│   ├── footer.php                 # Script tags, modal containers, & layout closers
+│   ├── header.php                 # Material tokens Tailwind config, focus mode CSS, inline toggles
+│   ├── sidebar.php                # Left navigation tree with live pending/trash/DHCP/access badges
+│   ├── footer.php                 # Script tags, inline AJAX JS inclusion, & layout closers
+│   ├── hsnm-inline.js             # Shared inline AJAX panel, toast, & live filter controller
+│   ├── bulk_edit.js               # Persistent multi-search selection & sequential bulk edit
 │   ├── satellite_computer_tabs.php # Switcher tabs for computer inventories
-│   └── satellite_ip_tabs.php      # Switcher tabs for IP inventories
+│   └── satellite_ip_tabs.php      # Switcher tabs for IP & DHCP inventories
 └── modules/                       # Functional business modules
     ├── computers/                 # Central Workstation inventory & satellite transfer hub
-    │   ├── index.php              # Computer inventory list, Excel/CSV export, sectioned modals
+    │   ├── index.php              # Computer inventory list, unified filter bar, Excel/CSV export
+    │   ├── _main_comp_panels.php  # Shared inline Add/Edit/Import panels (Computers & Outsourced)
+    │   ├── _satellite_comp_workspace.php # Shared workspace partial for satellite computer modules
     │   └── _form_fields.php       # Shared reusable form partial for computer records
     ├── jasmc_st/                  # JASMC-ST Satellite Computer Inventory
     ├── jasmc_vt/                  # JASMC-VT Satellite Computer Inventory
     ├── doh_jbl_cmc/               # DOH-JBL-CMC Satellite Computer Inventory
+    ├── outsourced/                # Outsourced Computer Inventory (JBL-OS-* control numbers)
+    ├── supervisor_approval/       # Four-eyes approval queue for newly submitted computers
+    ├── trash/                     # Soft-delete Recycle Bin with restore & forensic snapshots
     ├── ips/                       # IP Address Management, ping diagnostics, & ARP scanner
+    │   ├── index.php              # Main Hospital IP management
+    │   ├── _ip_workspace.php      # Shared IP table/inline panel workspace partial
+    │   └── _satellite_ip_template.php # Shared controller/template for satellite IP inventories
     ├── ips_jasmc_st/              # JASMC-ST Satellite IP Inventory
     ├── ips_jasmc_vt/              # JASMC-VT Satellite IP Inventory
     ├── ips_doh_jbl_cmc/           # DOH-JBL-CMC Satellite IP Inventory
-    ├── outsourced/                # Outsourced Computer Inventory (JBL-OS-* control numbers)
     ├── ips_outsourced/            # Outsourced IP Address Inventory (JBL-OS-* control numbers)
+    ├── ips_dhcp/                  # DHCP Computers tracker & static IP assignment
     ├── assets/                    # General Asset Inventory & Property Tracking
     │   ├── index.php              # Asset catalog, financial costs, PTR numbers, exports
     │   ├── _asset_form.php        # Sectioned asset input partial
@@ -160,26 +175,20 @@ c:/xampp/htdocs/HSNM/
     ├── reports/                   # Cross-module tabular reporting & bulk data dumps
     ├── logs/                      # Audit trails, modification diffs, & actor tracking
     ├── changelog/                 # File checksum differential change detector & version log
-    └── settings/                  # User accounts, passwords, & module permission matrices
+    └── settings/                  # User accounts, module permissions, & Access Control tab
 ```
 
 ---
 
 ## 4. Authentication & Session Management
 
-### Login Flow (`login.php`)
-1. User enters username and password in the login gateway.
-2. The server queries `users` table: `SELECT * FROM users WHERE username = ?`.
-3. `password_verify($password, $user['password'])` evaluates the bcrypt hash.
-4. On success:
-   - `session_regenerate_id(true)` prevents session fixation attacks.
-   - Populates session variables:
-     - `$_SESSION['user_id']`
-     - `$_SESSION['username']`
-     - `$_SESSION['role']` (`admin`, `editor`, `viewer`)
-     - `$_SESSION['module_access']` (JSON array of permitted module slugs)
-     - `$_SESSION['last_activity'] = time()`
-5. Redirects to `BASE_URL . '/'`.
+### Command Split Login Flow (`login.php`)
+1. The login gateway uses a two-column **Command Split** layout:
+   - **Left Panel**: Live infrastructure telemetry (Tracked Devices across 4 facilities, Access Points online/total, PM Health %) or contextual workflow cards for `register` / `forgot` modes.
+   - **Right Panel**: Three modes (`?mode=login`, `?mode=register`, `?mode=forgot`):
+     - `login`: Authenticates active users (`is_active = true`) via `password_verify()`, regenerates session ID, stores `user_id`, `username`, `role`, `module_access`, and `facility`, updates `last_login`, logs `user_login` in `audit_logs`, and routes to the selected facility workspace (`jasmc-st`, `jasmc-vt`, `doh-jbl-cmc`, or main `/index`).
+     - `register`: Inserts a request into `access_requests` (`#SA-XXXX`), validates against active `users` and pending `access_requests`, and logs `access_request` in `audit_logs`.
+     - `forgot`: Logs `password_reset_request` in `audit_logs` with facility and user context for IHOMS supervisor / Support Desk (Ext. 132) follow-up.
 
 ### Session Guard (`requireLogin()`)
 Every module entry point invokes:
@@ -210,46 +219,45 @@ requireLogin();
 ## 5. Front-End Layout & UI Architecture
 
 ### Responsive Desktop & Mobile Framework
-Every authenticated page renders a consistent, accessible two-column layout:
+Every authenticated page renders a consistent, accessible two-column layout styled with Material Design 3 semantic tokens (`light-*` / `dark-*` surfaces, `gutter-*` spacing):
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ SIDEBAR (fixed 256px)       │ MAIN CONTENT AREA (flex-1)    │
+│ SIDEBAR (fixed 240px)       │ MAIN CONTENT AREA (flex-1)    │
 │                             │ ┌───────────────────────────┐ │
-│ [Logo] HSNM v1.15.5         │ │ Top Facility Switcher Tabs│ │
+│ [Logo] HSNM v1.16.x         │ │ Top Facility Switcher Tabs│ │
 │ ─────────────────────────── │ └───────────────────────────┘ │
-│ Overview (Dashboard)        │ Top Control Bar:              │
-│ Routers                     │  - Module Title & Icon        │
-│ Switches                    │  - Action Buttons (Add/Export)│
-│ IP Addresses                │  - KPI Summary Badges         │
-│   ↳ JASMC-ST                │ ───────────────────────────── │
-│   ↳ JASMC-VT                │ Control Row:                  │
-│   ↳ DOH-JBL-CMC             │  - Live Search (Debounced)    │
-│ Computers                   │  - Dropdown Filters           │
-│   ↳ JASMC-ST                │  - Pagination (15/50/100/All) │
-│   ↳ JASMC-VT                │ ───────────────────────────── │
-│   ↳ DOH-JBL-CMC             │ Sticky-Header Data Table      │
-│ Asset Inventory             │ ───────────────────────────── │
-│ Maintenance (PM Suite)      │ Bottom Pagination & Footer    │
-│ Firewall Compliance         │                               │
-│ MS Office Licenses          │                               │
-│ Compare & Sync              │                               │
-│ ICS Inventory               │                               │
-│ PABX Directory              │                               │
-│ IS Links                    │                               │
-│ Printers                    │                               │
-│ Queueing TV                 │                               │
-│ Reports Engine              │                               │
+│ Overview (Dashboard)        │ Top Control Bar & KPIs:       │
+│ Routers                     │  - Module Title & Actions     │
+│ Switches                    │  - Inline Focus Panels        │
+│ IP Addresses                │    (.hsnm-inline-panel)       │
+│   ↳ JASMC-ST / VT / CMC     │ ───────────────────────────── │
+│   ↳ Outsourced IPs          │ Control Row (hidden in focus):│
+│   ↳ DHCP [badge]            │  - Live Search (Debounced)    │
+│ Computers                   │  - Unified Category Filter    │
+│   ↳ Supervisor Approval [n] │  - Sort & Pagination          │
+│   ↳ Trash [n]               │ ───────────────────────────── │
+│   ↳ JASMC-ST / VT / CMC     │ Sticky-Header Data Table      │
+│   ↳ Outsourced              │ ───────────────────────────── │
+│ Asset Inventory             │ Persistent Bulk Edit Bar      │
+│ Maintenance / Firewall      │ Bottom Pagination & Footer    │
+│ MS Office / Compare & Sync  │                               │
+│ ICS / PABX / Links / Prints │                               │
+│ Queueing TV / Reports       │                               │
 │ ─────────────────────────── │                               │
 │ Audit Logs                  │                               │
-│ Settings (Admin)            │                               │
-│ Changelog                   │                               │
-│ Data Sync (Neon Cloud)      │                               │
+│ Settings [n]                │                               │
+│   ↳ Access Control [n]      │                               │
+│ Changelog / Data Sync       │                               │
 │ ─────────────────────────── │                               │
 │ 🌙 Dark/Light Mode Switcher │                               │
 │ 👤 User Profile & Logout    │                               │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+### Inline Focus Mode & Scrollable Workspace
+- All Add, Edit, and Import forms render as `.hsnm-inline-panel` regions inside a vertically scrollable `<main data-hsnm-workspace>` container.
+- Opening a focus panel adds `body.hsnm-panel-open`, hiding background filter bars, data tables, bottom pagination, and the bulk-edit bar until the panel is closed or saved.
 
 ### Dark / Light Mode Switching
 - Toggled by `toggleTheme()` in `assets/js/` and persisted in `localStorage.getItem('theme')`.
@@ -263,24 +271,32 @@ User access is managed with granular flexibility:
 
 | Role | Operational Scope | Administrative Privileges |
 |---|---|---|
-| **Admin** | Full read, write, and delete across all modules | Access to User Settings, Role Assignment, Permission Matrices, Audit Logs, and Cloud Data Sync (`sync_neon.php`) |
-| **Editor** | Read, create, update, and export across permitted modules | Access to Audit Logs; no access to Settings, User Management, or Cloud Data Sync |
+| **Admin** | Full read, write, and delete across all modules | Access to Settings & Access Control (`?tab=access_control`), Role/Facility Assignment, Permission Matrices, Supervisor Approval, Permanent Delete / Empty Trash, Audit Logs, and Cloud Data Sync (`sync_neon.php`) |
+| **Supervisor** | Read, write, and operational access across permitted modules | Access to Supervisor Approval Queue (`modules/supervisor_approval/`) |
+| **Editor** | Read, create, update, and export across permitted modules | Soft-delete & restore in Trash (`modules/trash/`); access to Audit Logs; no access to Settings or Cloud Data Sync |
 | **Viewer** | Read-only search, view, and export across permitted modules | No editing, deleting, audit logs, or settings access |
 
-### Fine-Grained Module Matrix (`module_access`)
-Each user has a `module_access` JSONB column in `users`:
+### Fine-Grained Module Matrix & Route Enforcement
+Each user has a `module_access` JSONB column plus `facility` (`main`, `jasmc-st`, `jasmc-vt`, `doh-jbl-cmc`) and `department` in `users`:
 ```json
 ["computers", "jasmc_st", "jasmc_vt", "doh_jbl_cmc", "assets", "maintenance", "ips", "ips_jasmc_st", "ips_jasmc_vt", "ips_doh_jbl_cmc", "routers", "switches", "office", "firewall"]
 ```
-Admin users bypass checks. Staff and viewers have menu items and page access filtered strictly by `canAccessModule($slug)`.
+`includes/header.php` enforces route-level permissions on `/modules/{module}/`:
+- `settings`: restricted to `admin` only.
+- `supervisor_approval`: restricted to `admin` and `supervisor`.
+- `trash`: restricted to `admin` and `editor`.
+- `ips_dhcp`, `ips_outsourced`, `ips_jasmc_st`, `ips_jasmc_vt`, `ips_doh_jbl_cmc`: inherit `'ips'` permission via `canAccessModule('ips')`.
+- Standard modules: verified via `canAccessModule($slug)`.
 
 ---
 
 ## 7. Comprehensive Modules Walkthrough
 
 ### 7.1 Executive Dashboard (`index.php`) & Query Isolation Architecture
-Acts as the central command center for hospital IT management:
-- **4-Metric Top Ribbon**: Displays Total Tracked Endpoints, Network IP Allocation %, Satellite Units deployed, and Cloud Sync Integrity.
+Redesigned with Material Design tokens as the central command center for hospital IT management:
+- **Header & Deep-Link Quick Actions**: Operational status badge plus direct action shortcuts (`Add Router` via `?open=addRouterPanel`, `Sync Check`, and `Add Computer` via `?open=addComputerPanel`) that open the target module's inline panel immediately.
+- **4-Card Top Metric & Alert Strip**: Displays **Tracked Devices** (main facility vs. satellite breakdown), **IP Allocation** (percentage + progress bar), **Offline Routers** (with alert highlight when offline > 0), and **Sync Discrepancies** (real IP/MAC mismatches & conflicts).
+- **2-Column Operations Grid**: Network Infrastructure (`routers`, `switches`, `ips`), Central & Satellite Computers, Capital Assets, Preventive Maintenance Health, and Recent Audit Activity.
 - **Query Isolation Architecture**:
   ```php
   $safeCount = function($sql, $default = 0) use ($pdo) {
@@ -304,8 +320,8 @@ The primary workstation inventory tracking all desktop computers and laptops in 
   - `Maintenance` (Yellow badge): Currently under inspection or repair.
   - `Transferred` (Blue badge): Relocated to an external satellite facility.
   - `Condemned` (Red badge): Decommissioned, damaged, or scrap.
-- **Sectioned Card Modals**:
-  Organized into 7 clear visual sections:
+- **Inline Sectioned Panels (`_main_comp_panels.php`)**:
+  Add, Edit, and Import panels render inline via `.hsnm-inline-panel` (shared between `computers/` and `outsourced/`) organized into 8 visual sections:
   1. *General Information* (Building, Floor, Department, End User, MR/PAR, Control #, Status)
   2. *System Unit* (Make/Model, System Unit S/N)
   3. *Core Hardware Specs* (Processor, RAM Memory, Storage)
@@ -314,11 +330,13 @@ The primary workstation inventory tracking all desktop computers and laptops in 
   6. *Network & Security* (IP Address, MAC Address, **Endpoint Secure** *(required)*, **Firewall** *(required)*)
   7. *Personnel & Remarks* (Checked By, Encoded By, Remarks Date, Remarks text)
   8. *Supervisor Confirmation* *(Admin only — required)* (Confirming supervisor dropdown ← admin-role users only; confirmation checkbox)
-- **Smart Control Number Auto-Detect** (v1.16.0):
-  - A **prefix dropdown** lists all 53 `JBL-*-PC` department prefixes.
-  - On focus-leave (blur), PHP AJAX handler queries `MAX(control_number)` for that prefix (excluding soft-deleted rows) using `preg_match('/^(.*?)(\d+)$/')` to split the alphanumeric suffix from the numeric counter.
-  - The **🪄 wand button** triggers the same auto-detect manually.
-  - Example: existing max is `JBL-PHAR-PC025` → system suggests `JBL-PHAR-PC026`.
+- **Unified Single-Category Filter UI**: Streamlined filter bar pairing a category selector (`status`, `department`, `printer`, `printer_sn`, `memory`, `os`, `ms_office`, `checked_by`) with a value dropdown, sort order, and rows-per-page limit.
+- **Smart Control Number Auto-Detect & Dynamic Prefix Registry (`config.php`)**:
+  - `getControlNumberPrefixes()` combines built-in `getBaseControlNumberPrefixes()`, saved custom prefixes in `settings` (`control_number_prefixes`), and prefixes auto-detected from active `computers` and `pending_computers`.
+  - `registerControlNumberPrefixIfNew()` automatically registers new hyphenated prefixes (`extractControlNumberPrefix()`) upon save/approval.
+  - On focus-leave (blur) or clicking the **🪄 wand button**, the AJAX handler suggests the next sequential number (excluding soft-deleted rows).
+- **Duplicate Guard Across Active & Pending Queues (`checkDuplicateComputerFields()`)**:
+  Validates Control Number, IP Address (exempting `dhcp`, `obtain`, `wifi`, `n/a`), and MAC Address against **both** active `computers` (`deleted_at IS NULL`) and `pending_computers` (`approval_status = 'Pending'`).
 - **Pending Approval Flow** (v1.16.0):
   New submissions go to `pending_computers` (not `computers`) with `approval_status = 'Pending'`. The record enters `computers` only after an admin approves it in the Supervisor Approval Queue.
 - **Soft-Delete** (v1.16.0):
@@ -426,13 +444,22 @@ Affected files: `modules/computers/index.php`, `modules/ips/index.php`, `modules
 ---
 
 ### 7.4 Hospital & Satellite IP Address Management
-- **Central Hospital IP Space** (`/modules/ips/` -> `ips` table): Tracks IPv4 address space across hospital subnets.
+- **Central Hospital IP Space** (`/modules/ips/` -> `ips` table, shared `_ip_workspace.php` partial): Tracks IPv4 address space across hospital subnets.
 - **Satellite IP Subsystems**:
   - `modules/ips_jasmc_st/` -> `ips_jasmc_st`
   - `modules/ips_jasmc_vt/` -> `ips_jasmc_vt`
   - `modules/ips_doh_jbl_cmc/` -> `ips_doh_jbl_cmc`
-- **Unified Switcher Tabs**: `includes/satellite_ip_tabs.php` renders real-time count badges across all four facilities.
+- **Unified Switcher Tabs**: `includes/satellite_ip_tabs.php` renders real-time count badges across Main, Satellites, Outsourced, and DHCP.
 - **Non-ICMP Discovery**: When Windows Firewall blocks ping packets, HSNM's network engine automatically queries ARP, NBTSTAT, and GETMAC scrapers to detect active devices.
+
+---
+
+### 7.4a DHCP Computers Module (`modules/ips_dhcp/`)
+Added under **IP Addresses** in `sidebar.php` and `includes/satellite_ip_tabs.php` with a live badge counter.
+- **Query Scope**: Filters active computers with dynamic IP assignment (`deleted_at IS NULL AND ip_address ILIKE '%DHCP%'`).
+- **Static IP Assignment (`POST action=assign_ip`)**: Allows `admin` and `editor` roles to assign a static IPv4 address, normalized MAC (`:` → `-`), and remarks via AJAX (`hsnm-inline.js`), checking `checkDuplicateComputerFields()`, syncing `ips` via `syncComputerIpToIpModule()`, syncing `assets` via `syncComputerToAsset()`, and logging `assign_dhcp_ip` to `audit_logs`.
+- **Exports**: Scoped `.xlsx` (`ZipArchive`) and `.csv` (`escapeCsvField()`) exports for DHCP workstations.
+- **Route Permission**: Inherits `'ips'` module access in `includes/header.php`.
 
 ---
 
@@ -465,8 +492,8 @@ A standardized 22-point digital inspection checklist replacing manual paperwork:
 
 ### 7.8 Reconciliation Engine (`modules/reconciliation/`)
 An automated audit tool comparing the **IP Address Inventory** against the **Computer Inventory**:
-- **Data Mismatches**: Workstations sharing a control number but having divergent IP or MAC addresses.
-- **Identity Conflicts**: Duplicate IP or MAC addresses claimed by two differing control numbers.
+- **Data Mismatches**: Workstations sharing a control number where **both sides** have non-empty, non-DHCP IP or MAC values that diverge (with colon-to-hyphen MAC normalization).
+- **Identity Conflicts**: Duplicate IP or MAC addresses claimed by two differing non-empty control numbers (excluding DHCP entries).
 - **One-Click Synchronization**: Pushes computer specs to IP records or pulls verified IP details into computers.
 
 ---
@@ -493,21 +520,25 @@ An automated audit tool comparing the **IP Address Inventory** against the **Com
 
 ---
 
-### 7.12 Administration, Auditing & Reports (Logs, Settings, Changelog, Reports)
+### 7.12 Administration, Auditing & Access Control (Logs, Settings, Changelog, Reports)
 - **Reports (`modules/reports/`)**: Cross-tabular analytics by department, building, floor, and hardware specs.
 - **Audit Logs (`modules/logs/`)**: Complete audit trail showing who made changes, the exact before-and-after diffs, and IP addresses.
-- **Changelog (`modules/changelog/`)**: Displays active system version (`v1.15.5`) and tracks codebase modifications using MD5 checksum scans.
-- **Settings (`modules/settings/`)**: User management, password resets, role assignment, and JSONB module permissions.
+- **Changelog (`modules/changelog/`) & Auto-Versioning (`config.php`)**: `detectSystemChanges()` scans core, include, and module files via MD5 checksums with Windows backslash normalization (`str_replace('\\', '/', ...)`), and calls `hsnmIncrementPatchVersion()` to auto-increment semantic patch versions cleanly on detected updates.
+- **Settings & Access Control (`modules/settings/`)**:
+  - **Users Tab**: Account CRUD, password resets, role assignment (`admin`, `editor`, `viewer`), facility & department assignment, and JSONB module permissions.
+  - **Access Control Tab (`?tab=access_control`)**: Reviews `access_requests` submitted from `login.php?mode=register` (`#SA-XXXX`), allows overriding facility/role, provisions active user accounts via `approveAccessRequestRecord()` with auto-generated temporary passwords (`HSNM-XXXXXX`), or rejects with review notes. Sidebar shows live pending request badges (`#nav-settings-pending-wrap`, `#nav-pending-badge-wrap`).
 
 ---
 
 ### 7.13 Cloud Database Synchronization Engine 2.0 (`sync_neon.php`)
 Connects local PostgreSQL with remote Neon Serverless PostgreSQL for off-site backup:
+- **Layout & Auth**: Integrated inside HSNM's standard `header.php` and `sidebar.php` shell, protected by Admin-only session checks (returns JSON error on expired AJAX sessions).
+- **JSON Reliability Hardening**: Uses `ob_start()`/`ob_end_clean()`, a PHP shutdown handler for fatal errors, `set_time_limit(300)`, `512M` memory limit, and 30s PDO timeout to prevent `'Unexpected end of JSON input'`.
 - **Dynamic Table Discovery**: Queries `information_schema.tables` on both local and remote endpoints to detect table availability dynamically.
 - **Column Intersection & Type Casting**: Inspects `information_schema.columns` to build intersection sets of matching columns. Automatically maps and binds data types (booleans, timestamps, numbers, JSONB).
 - **Match-Key Conflict Resolution**: For tables with natural keys (e.g., `control_number`, `ip_address`, `username`, `control_id`), updates existing rows using `match` columns to resolve unique constraint collisions.
 - **Bi-Directional Deletion Reconciliation**: Tracks deleted rows using a max ID watermark heuristic. When enabled via the **Allow Deletion Sync** option, rows purged locally are safely purged on the remote instance.
-- **Full 22-Table Coverage**: Synchronizes all inventory, satellite, licensing, and configuration tables in topological dependency order.
+- **24-Table Coverage**: Synchronizes inventory, satellite, licensing, audit, and changelog tables in topological dependency order.
 
 ---
 
@@ -602,7 +633,21 @@ syncComputerToAsset($pdo, $id);
 
 ---
 
-## 8. Database Schema & Data Dictionary (All 22 Tables)
+### 7.16 Material Design Inline AJAX Panels & Persistent Bulk Edit
+
+#### Inline AJAX Panels (`includes/hsnm-inline.js` + `includes/header.php`)
+- **Collapsible Focus Panels (`.hsnm-inline-panel`)**: Replaced blocking modal popups across modules with inline panels toggled by `toggleInlinePanel()`.
+- **Focus Mode (`body.hsnm-panel-open`)**: Automatically hides `.hsnm-filter-bar-box`, `[data-hsnm-refresh="table"]`, `[data-hsnm-pagination]`, and `#bulk-edit-bar` while an inline Add/Edit/Import panel is open inside a scrollable `<main data-hsnm-workspace>`.
+- **AJAX Submission & Live Refresh**: Forms with `[data-ajax-form]` submit via `fetch()`, display toast alerts via `window.showHsnmToast()`, and update KPI summary cards via `window.updateHsnmKpis()`. Supports password visibility toggles (`[data-toggle-password]`).
+
+#### Persistent Multi-Search Selection & Bulk Edit (`includes/bulk_edit.js`)
+- **Multi-Search Persistence**: Checked rows (`.item-checkbox` / `.row-checkbox`) are stored in memory and `sessionStorage` keyed by `hsnm_multi_select:<pathname>`, preserving selections across live searches and page changes.
+- **Floating Bar & Selection Popover**: Shows total selected count; clicking the count pill opens a popover to inspect or remove individual entries.
+- **Sequential Bulk Edit**: Clicking **Edit Selected** steps through items with **Prev / Next** controls. If `window.isFormDirty` is true, navigating Prev/Next automatically saves the current form via AJAX before advancing.
+
+---
+
+## 8. Database Schema & Data Dictionary
 
 ### Summary of System Tables
 
@@ -614,12 +659,32 @@ CREATE TABLE users (
     email VARCHAR(100),
     password VARCHAR(255) NOT NULL,
     full_name VARCHAR(100),
-    role VARCHAR(20) CHECK (role IN ('admin','editor','viewer')),
+    role VARCHAR(20) CHECK (role IN ('admin','supervisor','editor','viewer')),
+    facility VARCHAR(50) DEFAULT 'main',
+    department VARCHAR(120),
     is_active BOOLEAN DEFAULT TRUE,
     module_access JSONB,
     last_login TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 1a. access_requests (Supervisor Approval onboarding queue)
+CREATE TABLE access_requests (
+    id SERIAL PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    username VARCHAR(50) NOT NULL,
+    facility VARCHAR(50) DEFAULT 'main',
+    requested_role VARCHAR(50) DEFAULT 'viewer',
+    department VARCHAR(120),
+    status VARCHAR(20) DEFAULT 'Pending',
+    assigned_facility VARCHAR(50),
+    assigned_role VARCHAR(20),
+    reviewed_by VARCHAR(50),
+    review_note TEXT,
+    reviewed_at TIMESTAMP,
+    created_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 2. computers (Central Workstation Inventory)
@@ -661,6 +726,8 @@ CREATE TABLE computers (
     encoded_by VARCHAR(100),
     remarks TEXT,
     remarks_date DATE,
+    deleted_at TIMESTAMPTZ DEFAULT NULL,
+    deleted_by VARCHAR(100) DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -925,13 +992,22 @@ CREATE TABLE audit_logs (
     id SERIAL PRIMARY KEY,
     user_id INT REFERENCES users(id) ON DELETE SET NULL,
     username VARCHAR(100),
-    action VARCHAR(50),
+    action_type VARCHAR(50),
     details TEXT,
-    category VARCHAR(50),
-    target_id INT,
+    resource_type VARCHAR(50),
+    resource_id INT,
     ip_address VARCHAR(45),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 23. pending_computers (Supervisor Approval Staging Queue)
+-- Mirrors computers columns + submitted_by_user_id, submitted_by_name, confirmed_by_supervisor, approval_status, reviewed_by, review_note, reviewed_at
+
+-- 24. trash_log (Forensic Soft-Delete Audit Trail)
+-- id, table_name, record_id, action, done_by, snapshot JSONB, created_at
+
+-- 25. settings, changelog & file_checksums
+-- settings(setting_key, setting_value), changelog(version, change_type, module, title, description, change_date), file_checksums(file_path, file_hash, scanned_at)
 ```
 
 ---
