@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Top Satellite Switcher Tabs for Computer Inventory
  * Displays a unified top tab bar showing real-time count badges across:

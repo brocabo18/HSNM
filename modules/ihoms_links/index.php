@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('ihoms_links');
 
 // ── Auto-create table if not yet migrated ────────────────────────────────────
 try {
@@ -39,6 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         if (empty($system_name) || empty($url)) {
             $error_msg = "System Name and URL are required.";
+        } elseif (!isValidHttpUrl($url)) {
+            $error_msg = "Invalid URL. Only valid http:// or https:// URLs are permitted.";
         } else {
             try {
                 $stmt = $pdo->prepare("INSERT INTO ihoms_links (system_name, url, category, description, status, remarks, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())");
@@ -53,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* logChangelog($pdo, 'feature', 'IS Links', "Added IS Link: $system_name", "URL: $url | Category: $category | Status: $status"); removed */
                 $success_msg = "IS Link '$system_name' added successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error adding link: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error adding link');
             }
         }
     } elseif ($_POST['action'] === 'edit_link') {
@@ -67,6 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         if (empty($system_name) || empty($url)) {
             $error_msg = "System Name and URL are required.";
+        } elseif (!isValidHttpUrl($url)) {
+            $error_msg = "Invalid URL. Only valid http:// or https:// URLs are permitted.";
         } elseif ($id > 0) {
             try {
                 $stmt = $pdo->prepare("UPDATE ihoms_links SET system_name=?, url=?, category=?, description=?, status=?, remarks=?, updated_at=NOW() WHERE id=?");
@@ -80,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* logChangelog($pdo, 'enhancement', 'IS Links', "Updated IS Link: $system_name", "URL: $url | Category: $category | Status: $status"); removed */
                 $success_msg = "IS Link updated successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error updating link: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error updating link');
             }
         }
     } elseif ($_POST['action'] === 'delete_link') {
@@ -102,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del_lnk) logChangelog($pdo, 'bugfix', 'IS Links', "Removed IS Link: ...", ...); removed — data changes not tracked in changelog */
                 $success_msg = "IS Link deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting link: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting link');
             }
         }
     }
@@ -175,7 +179,7 @@ try {
     $links = $stmt->fetchAll();
 } catch (Exception $e) {
     $links = [];
-    $error_msg = "Error loading data: " . $e->getMessage();
+    $error_msg = hsnmSafeError($e, 'Error loading data');
 }
 
 // Stats
@@ -509,11 +513,11 @@ require_once '../../includes/sidebar.php';
 
                                 <!-- Actions -->
                                 <div class="flex items-center gap-2 mt-auto">
-                                    <a href="<?= htmlspecialchars($link['url']) ?>" target="_blank" rel="noopener noreferrer"
+                                    <a href="<?= safeHref($link['url']) ?>" target="_blank" rel="noopener noreferrer"
                                         class="flex-1 flex items-center justify-center gap-1.5 h-8 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary/90 transition-colors">
                                         <span class="material-symbols-outlined text-[15px]">open_in_new</span> Open
                                     </a>
-                                    <button onclick='openEditModal(<?= json_encode($link) ?>)'
+                                    <button onclick='openEditModal(<?= hsnmJsonAttr($link) ?>)'
                                         class="h-8 w-8 flex items-center justify-center rounded-lg hover:bg-primary/10 hover:text-primary text-slate-400 transition-colors">
                                         <span class="material-symbols-outlined text-[18px]">edit</span>
                                     </button>
@@ -571,7 +575,7 @@ require_once '../../includes/sidebar.php';
                                     </td>
                                     <td class="px-4 py-3 font-mono text-primary max-w-[280px] truncate"
                                         title="<?= htmlspecialchars($link['url']) ?>">
-                                        <a href="<?= htmlspecialchars($link['url']) ?>" target="_blank" rel="noopener noreferrer"
+                                        <a href="<?= safeHref($link['url']) ?>" target="_blank" rel="noopener noreferrer"
                                             class="hover:underline flex items-center gap-1">
                                             <?= htmlspecialchars($link['url']) ?>
                                             <span class="material-symbols-outlined text-[12px]">open_in_new</span>
@@ -601,12 +605,12 @@ require_once '../../includes/sidebar.php';
                                         <?= htmlspecialchars($link['remarks'] ?: '-') ?>
                                     </td>
                                     <td class="px-4 py-3 text-right flex items-center justify-end gap-1">
-                                        <a href="<?= htmlspecialchars($link['url']) ?>" target="_blank" rel="noopener noreferrer"
+                                        <a href="<?= safeHref($link['url']) ?>" target="_blank" rel="noopener noreferrer"
                                             class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg"
                                             title="Open">
                                             <span class="material-symbols-outlined text-[18px]">open_in_new</span>
                                         </a>
-                                        <button onclick='openEditModal(<?= json_encode($link) ?>)'
+                                        <button onclick='openEditModal(<?= hsnmJsonAttr($link) ?>)'
                                             class="p-1 hover:bg-primary/10 hover:text-primary text-slate-500 rounded-lg">
                                             <span class="material-symbols-outlined text-[18px]">edit</span>
                                         </button>

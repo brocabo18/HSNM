@@ -1,3 +1,4 @@
+<?php if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); } ?>
 </main>
 </div> <!-- End flex h-screen -->
 <script src="<?= BASE_URL ?>/includes/hsnm-inline.js?v=<?= filemtime(__DIR__ . '/hsnm-inline.js') ?>"></script>

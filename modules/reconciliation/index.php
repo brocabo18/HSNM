@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('reconciliation');
 
 $success_msg = '';
 $error_msg = '';
@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $error_msg = "Source IP address missing in IP Inventory for $control_number.";
                     }
                 } catch (Exception $e) {
-                    $error_msg = "Error updating Computer Inventory: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating Computer Inventory');
                 }
             } elseif ($_POST['action'] === 'retain_computer') {
                 // "Use Comp Data": Copy Computer Data onto the EXISTING IP address in IP Inventory
@@ -181,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $error_msg = "Source data missing in Computer Inventory for $control_number.";
                     }
                 } catch (Exception $e) {
-                    $error_msg = "Error updating IP Inventory: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating IP Inventory');
                 }
             }
         }
@@ -258,7 +258,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                          $error_msg = "Record not found in IP or Computer Inventory.";
                      }
                  } catch (Exception $e) {
-                     $error_msg = "Error updating IP ownership: " . $e->getMessage();
+                     $error_msg = hsnmSafeError($e, 'Error updating IP ownership');
                  }
              }
         } elseif ($_POST['action'] === 'update_comp_cn') {
@@ -283,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     logAudit($pdo, 'reconcile_identity_conflict', "Updated Computer ID $target_comp_id Control # to $new_control_number and set IP status to Active", 'reconciliation', null);
                     $success_msg = "Computer Control Number updated to $new_control_number and IP status set to Active.";
                 } catch (Exception $e) {
-                    $error_msg = "Error updating Computer Control Number: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating Computer Control Number');
                 }
             }
         } elseif ($_POST['action'] === 'transfer_comp_to_ip') {
@@ -356,7 +356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $error_msg = "Computer or IP record not found.";
                     }
                 } catch (Exception $e) {
-                    $error_msg = "Error transferring data: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error transferring data');
                 }
             }
         }

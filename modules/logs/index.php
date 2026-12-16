@@ -1,12 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
-
-// Restrict access to admin/user only (viewers cannot see logs)
-if (isset($_SESSION['role']) && $_SESSION['role'] === 'viewer') {
-    header("Location: " . BASE_URL . "/index.php");
-    exit;
-}
+requireModuleAccess('logs', ['admin', 'supervisor', 'editor']);
 
 // Filters
 $search_term = $_GET['search'] ?? '';

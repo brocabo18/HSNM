@@ -20,6 +20,30 @@ if (!isAuthenticated()) {
 $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
 
+// Enforce same-origin / CSRF protection for all state-changing POST requests
+if ($method === 'POST') {
+    $expectedHost = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    $originHeader = $_SERVER['HTTP_ORIGIN'] ?? '';
+    $refererHeader = $_SERVER['HTTP_REFERER'] ?? '';
+    $csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
+    $sessionCsrf = $_SESSION['csrf_token'] ?? '';
+
+    $csrfOk = false;
+    if (is_string($csrfToken) && $csrfToken !== '' && is_string($sessionCsrf) && $sessionCsrf !== '' && hash_equals($sessionCsrf, $csrfToken)) {
+        $csrfOk = true;
+    } elseif ($originHeader !== '' && strtolower((string)parse_url($originHeader, PHP_URL_HOST)) === explode(':', $expectedHost)[0]) {
+        $csrfOk = true;
+    } elseif ($originHeader === '' && $refererHeader !== '' && strtolower((string)parse_url($refererHeader, PHP_URL_HOST)) === explode(':', $expectedHost)[0]) {
+        $csrfOk = true;
+    }
+
+    if (!$csrfOk) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'message' => 'CSRF / origin validation failed']);
+        exit;
+    }
+}
+
 try {
     $pdo = getDBConnection();
 
@@ -809,7 +833,8 @@ function handleAuditLogsList($pdo)
         $logs = $stmt->fetchAll();
         sendSuccess(['logs' => $logs]);
     } catch (Exception $e) {
-        sendError('Failed to fetch audit logs: ' . $e->getMessage());
+        error_log("Audit logs fetch failed: " . $e->getMessage());
+        sendError('Failed to fetch audit logs', 500);
     }
 }
 

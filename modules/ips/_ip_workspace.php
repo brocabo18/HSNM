@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Shared IP Inventory Workspace (used by modules/ips/index.php and modules/ips_outsourced/index.php)
  *

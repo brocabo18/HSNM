@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('routers');
 
 // Handle CSV Export
 // --- CSV Template Download ---
@@ -16,6 +16,7 @@ if (isset($_GET['download_template']) && $_GET['download_template'] === 'csv') {
 }
 
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    requireRole(['admin'], 'Administrator privileges required to export router credentials.');
     $stmt = $pdo->query("SELECT * FROM routers ORDER BY id ASC");
     $routers = $stmt->fetchAll();
 
@@ -126,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'import_routers', "Imported $imported routers (Skipped $duplicates)", 'router', null);
 
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         } else {
             $error_msg = "Please select a valid CSV file.";
@@ -196,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'feature', 'Router Inventory', "Added Router: $ssid ($brand)", "IP: $ip | Location: $location | Status: $status"); removed */
                     $success_msg = "Router added successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error adding router: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error adding router');
                 }
             }
         } else {
@@ -280,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'enhancement', 'Router Inventory', "Updated Router: $ssid ($brand)", "IP: $ip | Location: $location | Status: $status"); removed */
                     $success_msg = "Router updated successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error updating router: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating router');
                 }
             }
         }
@@ -303,11 +304,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del_r) logChangelog($pdo, 'bugfix', 'Router Inventory', "Removed Router: ...", ...); removed — data changes not tracked in changelog */
                 $success_msg = "Router deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting router: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting router');
             }
         }
     } elseif ($_POST['action'] === 'reboot_router') {
-        $id = $_POST['id'] ?? 0;
+        requireRole(['admin'], 'Administrator privileges required to reboot routers.');
+        $id = (int)($_POST['id'] ?? 0);
         if ($id) {
             try {
                 $stmt = $pdo->prepare("UPDATE routers SET uptime = '0d 00h 01m', status = 'Online', last_seen = NOW() WHERE id = ?");
@@ -321,11 +323,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'reboot_router', "Rebooted router $name", 'router', $id);
                 $success_msg = "Reboot command sent to $name.";
             } catch (Exception $e) {
-                $error_msg = "Error rebooting router: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error rebooting router');
             }
         }
     } elseif ($_POST['action'] === 'ping_router') {
-        $ip = $_POST['ip_address'] ?? '';
+        $ip = trim((string)($_POST['ip_address'] ?? ''));
+        if ($ip !== '' && !filter_var($ip, FILTER_VALIDATE_IP)) {
+            $error_msg = "Invalid IP address format.";
+            $ip = '';
+        }
         if ($ip) {
             // Determine OS and set count flag
             if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {

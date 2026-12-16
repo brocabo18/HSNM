@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 // Determine active page based on current path
 $current_path = $_SERVER['REQUEST_URI'] ?? '';
 $active_page = 'dashboard';

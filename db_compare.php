@@ -5,22 +5,36 @@
  * Access: http://[local-server]/HSNM/db_compare.php (localhost only)
  */
 
-// Security: localhost only — LOCAL_HOST_IP env var holds the real server IP, never hardcoded in source
+// Security: require localhost + authenticated admin session (never expose publicly)
 $_local_ip = getenv('LOCAL_HOST_IP') ?: '';
-$allowed = in_array($_SERVER['REMOTE_ADDR'] ?? '', array_filter(['127.0.0.1', '::1', $_local_ip]));
-// Remove restriction for now to allow access from any machine on the network
-// if (!$allowed) { http_response_code(403); die("Access denied."); }
+$allowed = php_sapi_name() === 'cli' || in_array($_SERVER['REMOTE_ADDR'] ?? '', array_filter(['127.0.0.1', '::1', $_local_ip]), true);
+if (!$allowed) {
+    http_response_code(403);
+    die("Access denied.");
+}
 
 require_once __DIR__ . '/config.php';
+requireRole(['admin'], 'Administrator access required.');
 
-// ── Railway credentials from import_railway.bat ──────────────────────────────
+// Read Railway credentials from environment (never hardcode credentials in source)
+$railwayUrl = getenv('RAILWAY_DATABASE_URL') ?: '';
 $railway = [
-    'host'     => 'reseau.proxy.rlwy.net',
-    'port'     => 18700,
-    'dbname'   => 'railway',
-    'user'     => 'postgres',
-    'password' => 'fTYMTwPRmJIanIITTypnhLWbQQfZXxwQ',
+    'host'     => getenv('RAILWAY_DB_HOST') ?: '',
+    'port'     => getenv('RAILWAY_DB_PORT') ?: 5432,
+    'dbname'   => getenv('RAILWAY_DB_NAME') ?: 'railway',
+    'user'     => getenv('RAILWAY_DB_USER') ?: 'postgres',
+    'password' => getenv('RAILWAY_DB_PASS') ?: '',
 ];
+if ($railwayUrl) {
+    $parsedRw = parse_url($railwayUrl);
+    if ($parsedRw && !empty($parsedRw['host'])) {
+        $railway['host']     = $parsedRw['host'];
+        $railway['port']     = $parsedRw['port'] ?? 5432;
+        $railway['dbname']   = ltrim($parsedRw['path'] ?? 'railway', '/');
+        $railway['user']     = isset($parsedRw['user']) ? urldecode($parsedRw['user']) : 'postgres';
+        $railway['password'] = isset($parsedRw['pass']) ? urldecode($parsedRw['pass']) : '';
+    }
+}
 
 // Tables to compare
 $tables = [
@@ -170,8 +184,8 @@ foreach ($tables as $table => $label) {
                 <code>C:\xampp\htdocs\HSNM\database\import_railway.bat</code>
             </li>
             <li>Or run directly:<br>
-                <code>set PGPASSWORD=fTYMTwPRmJIanIITTypnhLWbQQfZXxwQ</code><br>
-                <code>"C:\Program Files\PostgreSQL\17\bin\psql.exe" -h reseau.proxy.rlwy.net -p 18700 -U postgres -d railway -f C:\xampp\htdocs\HSNM\database\schema_export.sql</code>
+                <code>set PGPASSWORD=%RAILWAY_PGPASSWORD%</code><br>
+                <code>"C:\Program Files\PostgreSQL\17\bin\psql.exe" -h %RAILWAY_HOST% -p %RAILWAY_PORT% -U %RAILWAY_USER% -d %RAILWAY_DB% -f C:\xampp\htdocs\HSNM\database\schema_export.sql</code>
             </li>
         </ol>
         <p style="color:#64748b;font-size:13px;margin-bottom:0;">

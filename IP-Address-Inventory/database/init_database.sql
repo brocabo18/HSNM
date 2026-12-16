@@ -94,16 +94,7 @@ CREATE TABLE IF NOT EXISTS settings (
     FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Insert default admin user (password: admin123)
-INSERT INTO users (username, email, password, full_name, role, is_active) 
-VALUES (
-    'admin',
-    'admin@ipinventory.local',
-    '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi',
-    'System Administrator',
-    'admin',
-    1
-) ON DUPLICATE KEY UPDATE username=username;
+-- Default static admin password seed removed for security hardening.
 
 -- Insert default subnet (Main Network only)
 INSERT INTO subnets (name, network, cidr, gateway, vlan_id, description, total_ips) 

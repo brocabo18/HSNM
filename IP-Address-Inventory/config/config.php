@@ -9,11 +9,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Database configuration
-define('DB_HOST', 'localhost');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-define('DB_NAME', 'ip_inventory');
+// Database configuration (read from environment variables)
+define('DB_HOST', getenv('IP_DB_HOST') ?: 'localhost');
+define('DB_USER', getenv('IP_DB_USER') ?: 'root');
+define('DB_PASS', getenv('IP_DB_PASS') !== false ? getenv('IP_DB_PASS') : '');
+define('DB_NAME', getenv('IP_DB_NAME') ?: 'ip_inventory');
 
 // Application configuration
 define('APP_NAME', 'IP Manager');
@@ -37,7 +37,9 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    die("Database connection failed: " . $e->getMessage());
+    error_log("IP Inventory DB connection failed: " . $e->getMessage());
+    http_response_code(500);
+    die("Database connection failed.");
 }
 
 /**

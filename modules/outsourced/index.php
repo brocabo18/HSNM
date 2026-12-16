@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('outsourced');
 
 $success_msg = $error_msg = '';
 $is_ajax = isset($_GET['ajax']);
@@ -754,7 +754,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 // Automatically update IP Address module (ips table) and set status active
                 syncComputerIpToIpModule($pdo, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_number'] ?? '', $location_val, $dept_text);
             } catch (Exception $e) {
-                $error_msg = "Error adding computer: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error adding computer');
             }
         }
     }
@@ -1060,7 +1060,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 // Automatically update IP Address module (ips table) and set status active
                 syncComputerIpToIpModule($pdo, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_number'] ?? '', $location_val, $dept_text, $old_comp['ip_address'] ?? null);
             } catch (Exception $e) {
-                $error_msg = "Error updating computer: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error updating computer');
             }
         }
     }
@@ -1088,7 +1088,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         /* if ($del_c) logChangelog($pdo, 'bugfix', 'Computer Inventory', "Removed Computer: ...", ...); removed — data changes not tracked in changelog */
         $success_msg = "Computer deleted successfully.";
     } catch (Exception $e) {
-        $error_msg = "Error deleting computer: " . $e->getMessage();
+        $error_msg = hsnmSafeError($e, 'Error deleting computer');
     }
 }
 

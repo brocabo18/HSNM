@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('assets');
 
 $success_msg = $error_msg = '';
 
@@ -187,7 +187,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_a
             syncComputerIpToIpModule($pdo, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_id'] ?? '', $_POST['department'] ?? '', $_POST['department'] ?? '', $old_asset['ip_address'] ?? null);
         }
         $success_msg = 'Asset added successfully.';
-    } catch (Exception $e) { $error_msg = 'Error: ' . $e->getMessage(); }
+    } catch (Exception $e) { $error_msg = hsnmSafeError($e, 'Error'); }
 }
 
 // ── Edit Asset ────────────────────────────────────────────────────────────────
@@ -219,7 +219,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit_
             syncComputerIpToIpModule($pdo, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_id'] ?? '', $_POST['department'] ?? '', $_POST['department'] ?? '', $old_asset['ip_address'] ?? null);
         }
         $success_msg = 'Asset updated successfully.';
-    } catch (Exception $e) { $error_msg = 'Error: ' . $e->getMessage(); }
+    } catch (Exception $e) { $error_msg = hsnmSafeError($e, 'Error'); }
 }
 
 // ── Delete Asset ──────────────────────────────────────────────────────────────
@@ -236,7 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
         }
         logAudit($pdo, 'delete_asset', "Deleted asset ID: $id", 'asset', $id);
         $success_msg = 'Asset deleted.';
-    } catch (Exception $e) { $error_msg = 'Error: ' . $e->getMessage(); }
+    } catch (Exception $e) { $error_msg = hsnmSafeError($e, 'Error'); }
 }
 
 // ── XLSX helper (no external library) ────────────────────────────────────────

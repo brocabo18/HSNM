@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('switches');
 
 // Handle CSV Export
 // --- CSV Template Download ---
@@ -175,7 +175,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = implode(", ", $msg_parts) . ".";
                 logAudit($pdo, 'import_switches', "Imported $imported switches (Skipped $duplicates)", 'switch', null);
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         }
     } elseif ($_POST['action'] === 'add_switch') {
@@ -244,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'feature', 'Switch Inventory', "Added Switch: $sid ($model)", "Location: $building_location $floor | Status: $status"); removed */
                     $success_msg = "Switch added successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error adding switch: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error adding switch');
                 }
             }
         }
@@ -339,7 +339,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'enhancement', 'Switch Inventory', "Updated Switch: $sid ($model)", "Location: $building_location $floor | Status: $status"); removed */
                     $success_msg = "Switch updated successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error updating switch: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating switch');
                 }
             }
         }
@@ -362,7 +362,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del_sw) logChangelog($pdo, 'bugfix', 'Switch Inventory', "Removed Switch: {$del_sw['switch_id']} ({$del_sw['model']})", ...); removed — data changes not tracked in changelog */
                 $success_msg = "Switch deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting switch: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting switch');
             }
         }
     }

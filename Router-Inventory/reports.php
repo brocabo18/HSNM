@@ -9,7 +9,8 @@ require_once 'db.php';
 
 // Handle CSV Download
 if (isset($_GET['action']) && $_GET['action'] === 'download_csv') {
-    $report_type = $_GET['type'] ?? 'full';
+    $raw_type = $_GET['type'] ?? 'full';
+    $report_type = in_array($raw_type, ['full', 'maintenance'], true) ? $raw_type : 'full';
 
     header('Content-Type: text/csv');
     header('Content-Disposition: attachment; filename="report_' . $report_type . '_' . date('Y-m-d') . '.csv"');

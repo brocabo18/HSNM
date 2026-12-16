@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('changelog');
 
 // Run the scan immediately when visiting Changelog (detector is defined in config.php)
 $scan_detected = [];

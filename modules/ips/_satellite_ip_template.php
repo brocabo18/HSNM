@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Shared Satellite IP Address Module Controller & View Template
  * Included by:
@@ -264,8 +265,12 @@ if (isset($_GET['ajax_ping'])) {
         echo json_encode(['status' => 'error', 'message' => 'Invalid IP address']);
         exit;
     }
-    // Ping on Windows: -n 1 -w 1000
-    $cmd = "ping -n 1 -w 1000 " . escapeshellarg($ip);
+    // Ping (OS-aware)
+    if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+        $cmd = "ping -n 1 -w 1000 " . escapeshellarg($ip);
+    } else {
+        $cmd = "ping -c 1 -W 1 " . escapeshellarg($ip);
+    }
     exec($cmd, $ping_output, $ping_result);
     $is_online = ($ping_result === 0);
 
@@ -339,7 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     logAudit($pdo, 'add_satellite_ip', "[$MODULE_LABEL] Added IP $ip_addr (Ctrl: $control_num, Status: $status, Type: $dev_type)", 'satellite_ip');
                     $success_msg = "IP address $ip_addr added successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error adding IP: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error adding IP');
                 }
             }
         }
@@ -403,7 +408,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     logAudit($pdo, 'edit_satellite_ip', "[$MODULE_LABEL] Updated IP $ip_addr (ID: $id, Ctrl: $control_num, Status: $status, Type: $dev_type)", 'satellite_ip', $id);
                     $success_msg = "IP address $ip_addr updated successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error updating IP: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating IP');
                 }
             }
         }
@@ -428,7 +433,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $success_msg = "IP address {$row['ip_address']} deleted successfully.";
                 }
             } catch (Exception $e) {
-                $error_msg = "Error deleting IP: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting IP');
             }
         }
     } elseif ($_POST['action'] === 'batch_delete') {
@@ -442,7 +447,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'batch_delete_satellite_ip', "[$MODULE_LABEL] Bulk deleted $count IPs", 'satellite_ip');
                 $success_msg = "Successfully deleted $count IP addresses.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting selected IPs: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting selected IPs');
             }
         }
     } elseif ($_POST['action'] === 'batch_update_status') {
@@ -458,7 +463,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'batch_update_satellite_ip_status', "[$MODULE_LABEL] Updated status to $new_status for $count IPs", 'satellite_ip');
                 $success_msg = "Updated status to " . ucfirst($new_status) . " for $count IP addresses.";
             } catch (Exception $e) {
-                $error_msg = "Error updating status: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error updating status');
             }
         }
     } elseif ($_POST['action'] === 'import_csv') {

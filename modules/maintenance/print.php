@@ -4,7 +4,7 @@
  * Matches official template layout with multiple selection support.
  */
 require_once __DIR__ . '/../../config.php';
-requireLogin();
+requireModuleAccess('maintenance');
 
 $passed_recom = trim($_REQUEST['recom'] ?? '');
 

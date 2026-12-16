@@ -1,8 +1,25 @@
 Options -Indexes
 RewriteEngine On
 
+# Block access to hidden/dotfiles (.env*, .git*, .htaccess, .dockerignore)
+RewriteRule (^|/)\. - [F,L]
+
+# Block access to sensitive directories (and PHP partials inside includes/ or modules/)
+RewriteRule ^(database|logs|scripts|IP-Address-Inventory|Network-Switch-Inventory|Router-Inventory)(/|$) - [F,L]
+RewriteRule ^includes/.*\.php$ - [F,L]
+RewriteRule ^modules/[a-zA-Z0-9_-]+/_.*\.php$ - [F,L]
+
+# Block sensitive file extensions (SQL dumps, logs, scripts, configs, docs)
+<FilesMatch "\.(sql|dump|log|ps1|bat|sh|md|toml|yml|yaml|ini|bak|env)$">
+    Require all denied
+</FilesMatch>
+
+# Block diagnostic, migration, and setup scripts from HTTP access
+<FilesMatch "^(info|health_check|system_health_check|db_compare|db_migration_script|init_db|auto_sync_neon|check|checker|check_db_sync|check_deleted_ips|find_duplicates|fix_ips_department_column|fix_schema|import_office_from_computers|migrate_data|migrate_os_key|remove_bom|rename_department_column|run_add_entry|run_endpoint_secure_migration|run_ms_office_update|run_permission_migration|run_status_migration|setup_changelog|setup_ihoms_links|setup_pabx|setup_printers|test_columns|test_tables|test_version|update_ics_department|update_ics_schema|verify_ips_schema|verify_sync_logic|add_date_issued_column|add_ics_columns|add_ms_office_email_column|create_ics_table_fix|create_office_table)\.php$">
+    Require all denied
+</FilesMatch>
+
 # Handle extensionless PHP URLs (e.g. /login -> login.php)
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME}.php -f
 RewriteRule ^([^\.]+)$ $1.php [NC,L]
-

@@ -1,4 +1,5 @@
 <?php
+if (php_sapi_name() !== 'cli') { http_response_code(403); exit('Forbidden'); }
 require 'config.php';
 $tables = ['office_licenses', 'ics_inventory', 'printers', 'queueing_tvs', 'ihoms_links', 'firewall_status'];
 foreach($tables as $t) {

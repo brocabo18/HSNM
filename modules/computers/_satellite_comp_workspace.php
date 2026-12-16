@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Shared workspace UI + inline AJAX panels for Satellite Computer Inventory modules
  * (JASMC-ST, JASMC-VT, DOH-JBL-CMC).

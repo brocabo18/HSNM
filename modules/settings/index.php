@@ -1,12 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
-
-// Check admin access
-if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
-    header("Location: " . BASE_URL . "/index");
-    exit;
-}
+requireModuleAccess('settings', ['admin']);
 
 // Ensure access control schema columns & table exist
 try {
@@ -87,7 +81,7 @@ function approveAccessRequestRecord(PDO $pdo, array $req, string $reviewer, arra
     $department = trim((string)($req['department'] ?? ''));
 
     $rawRole = $overrideRole ?: ($req['requested_role'] ?? 'viewer');
-    $assignedRole = in_array($rawRole, ['viewer', 'editor', 'admin'], true) ? $rawRole : 'viewer';
+    $assignedRole = in_array($rawRole, ['viewer', 'editor', 'supervisor', 'admin'], true) ? $rawRole : 'viewer';
     $assignedFacility = $overrideFacility ?: ($req['facility'] ?: 'main');
 
     $moduleAccess = ($assignedRole === 'admin') ? null : json_encode(array_keys($available_modules));
@@ -106,7 +100,7 @@ function approveAccessRequestRecord(PDO $pdo, array $req, string $reviewer, arra
         $updUser = $pdo->prepare("UPDATE users SET full_name = ?, role = ?, facility = ?, department = ?, module_access = ?, is_active = true, updated_at = NOW() WHERE id = ?");
         $updUser->execute([$fullName, $assignedRole, $assignedFacility, $department, $moduleAccess, $userId]);
     } else {
-        $tempPassword = 'HSNM-' . strtoupper(bin2hex(random_bytes(3)));
+        $tempPassword = 'HSNM-' . bin2hex(random_bytes(6)) . '!';
         $hashed = password_hash($tempPassword, PASSWORD_DEFAULT);
         $insUser = $pdo->prepare("INSERT INTO users (username, password, full_name, role, is_active, module_access, facility, department) VALUES (?, ?, ?, ?, true, ?, ?, ?)");
         $insUser->execute([$username, $hashed, $fullName, $assignedRole, $moduleAccess, $assignedFacility, $department]);
@@ -157,26 +151,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $email = trim($_POST['email'] ?? '');
         $full_name = trim($_POST['full_name'] ?? '');
         $role = $_POST['role'] ?? 'viewer';
-        if (!in_array($role, ['viewer', 'editor', 'admin'], true)) $role = 'viewer';
+        if (!in_array($role, ['viewer', 'editor', 'supervisor', 'admin'], true)) $role = 'viewer';
         $facility = trim($_POST['facility'] ?? 'main');
         $department = trim($_POST['department'] ?? '');
-        $module_access = isset($_POST['modules']) ? json_encode($_POST['modules']) : null;
+        $valid_mods = array_values(array_intersect((array)($_POST['modules'] ?? []), array_keys($available_modules)));
+        $module_access = ($role === 'admin') ? null : json_encode($valid_mods);
 
         if ($username && $password) {
-            $check = $pdo->prepare("SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?) OR (email IS NOT NULL AND email != '' AND LOWER(email) = LOWER(?))");
-            $check->execute([$username, $email]);
-            if ($check->fetchColumn() > 0) {
-                $error_msg = "Error: Username or Email already exists.";
+            $pwErr = validatePasswordStrength($password);
+            if ($pwErr !== null) {
+                $error_msg = $pwErr;
             } else {
-                try {
-                    $hashed = password_hash($password, PASSWORD_DEFAULT);
-                    $stmt = $pdo->prepare("INSERT INTO users (username, password, email, full_name, role, module_access, facility, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                    $stmt->execute([$username, $hashed, $email ?: null, $full_name, $role, $module_access, $facility, $department]);
-                    $new_user_id = $pdo->lastInsertId();
-                    logAudit($pdo, 'create_user', "Created user | Username: $username | Full Name: $full_name | Email: $email | Role: $role | Facility: $facility", 'user', $new_user_id);
-                    $success_msg = "User created successfully.";
-                } catch (Exception $e) {
-                    $error_msg = "Error creating user: " . $e->getMessage();
+                $check = $pdo->prepare("SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?) OR (email IS NOT NULL AND email != '' AND LOWER(email) = LOWER(?))");
+                $check->execute([$username, $email]);
+                if ($check->fetchColumn() > 0) {
+                    $error_msg = "Error: Username or Email already exists.";
+                } else {
+                    try {
+                        $hashed = password_hash($password, PASSWORD_DEFAULT);
+                        $stmt = $pdo->prepare("INSERT INTO users (username, password, email, full_name, role, module_access, facility, department) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                        $stmt->execute([$username, $hashed, $email ?: null, $full_name, $role, $module_access, $facility, $department]);
+                        $new_user_id = $pdo->lastInsertId();
+                        logAudit($pdo, 'create_user', "Created user | Username: $username | Full Name: $full_name | Email: $email | Role: $role | Facility: $facility", 'user', $new_user_id);
+                        $success_msg = "User created successfully.";
+                    } catch (Exception $e) {
+                        $error_msg = hsnmSafeError($e, 'Error creating user');
+                    }
                 }
             }
         } else {
@@ -188,11 +188,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $email = trim($_POST['email'] ?? '');
         $full_name = trim($_POST['full_name'] ?? '');
         $role = $_POST['role'] ?? 'viewer';
-        if (!in_array($role, ['viewer', 'editor', 'admin'], true)) $role = 'viewer';
+        if (!in_array($role, ['viewer', 'editor', 'supervisor', 'admin'], true)) $role = 'viewer';
         $facility = trim($_POST['facility'] ?? 'main');
         $department = trim($_POST['department'] ?? '');
         $is_active = isset($_POST['is_active']) ? 1 : 0;
-        $module_access = isset($_POST['modules']) ? json_encode($_POST['modules']) : null;
+        $valid_mods = array_values(array_intersect((array)($_POST['modules'] ?? []), array_keys($available_modules)));
+        $module_access = ($role === 'admin') ? null : json_encode($valid_mods);
 
         if ($id) {
             $check = $pdo->prepare("SELECT COUNT(*) FROM users WHERE (LOWER(username) = LOWER(?) OR (email IS NOT NULL AND email != '' AND LOWER(email) = LOWER(?))) AND id != ?");
@@ -206,7 +207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     logAudit($pdo, 'update_user', "Updated user | ID: $id | Username: $username | Full Name: $full_name | Email: $email | Role: $role | Facility: $facility | Active: $is_active", 'user', $id);
                     $success_msg = "User updated successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error updating user: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating user');
                 }
             }
         }
@@ -226,7 +227,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'delete_user', $del_usr_detail, 'user', $id);
                 $success_msg = "User deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting user: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting user');
             }
         } else {
             $error_msg = "Cannot delete your own account.";
@@ -236,15 +237,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $new_password = $_POST['new_password'] ?? '';
 
         if ($id && $new_password) {
-            try {
-                $hashed = password_hash($new_password, PASSWORD_DEFAULT);
-                $stmt = $pdo->prepare("UPDATE users SET password=?, updated_at=NOW() WHERE id=?");
-                $stmt->execute([$hashed, $id]);
-                logAudit($pdo, 'reset_password', "Password reset for user ID $id", 'user', $id);
-                $success_msg = "Password reset successfully.";
-            } catch (Exception $e) {
-                $error_msg = "Error resetting password: " . $e->getMessage();
+            $pwErr = validatePasswordStrength($new_password);
+            if ($pwErr !== null) {
+                $error_msg = $pwErr;
+            } else {
+                try {
+                    $hashed = password_hash($new_password, PASSWORD_DEFAULT);
+                    $stmt = $pdo->prepare("UPDATE users SET password=?, updated_at=NOW() WHERE id=?");
+                    $stmt->execute([$hashed, $id]);
+                    logAudit($pdo, 'reset_password', "Password reset for user ID $id", 'user', $id);
+                    $success_msg = "Password reset successfully.";
+                } catch (Exception $e) {
+                    $error_msg = hsnmSafeError($e, 'Error resetting password');
+                }
             }
+        } else {
+            $error_msg = "User ID and new password are required.";
         }
     } elseif ($_POST['action'] === 'approve_request') {
         $req_id = (int)($_POST['request_id'] ?? 0);
@@ -272,7 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 }
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
-                $error_msg = $e->getMessage();
+                $error_msg = ($e instanceof RuntimeException) ? $e->getMessage() : hsnmSafeError($e, 'Error approving request');
             }
         }
     } elseif ($_POST['action'] === 'reject_request') {
@@ -296,7 +304,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $success_msg = "Rejected {$req['username']} workspace access request.";
                 }
             } catch (Exception $e) {
-                $error_msg = "Error rejecting request: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error rejecting request');
             }
         }
     } elseif ($_POST['action'] === 'approve_all_requests') {
@@ -326,7 +334,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 }
             }
         } catch (Exception $e) {
-            $error_msg = "Error approving requests: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Error approving requests');
         }
     }
 }
@@ -345,8 +353,8 @@ if ($isAjaxPost && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $active_tab = ($_GET['tab'] ?? 'users') === 'access_control' ? 'access_control' : 'users';
 
-// Fetch Users
-$users = $pdo->query("SELECT * FROM users ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
+// Fetch Users (exclude password hash column from UI/JSON payloads)
+$users = $pdo->query("SELECT id, username, email, full_name, role, facility, department, module_access, is_active, last_login, created_at, updated_at FROM users ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
 
 // Fetch Access Control KPIs & Requests
 $pending_count = (int)$pdo->query("SELECT COUNT(*) FROM access_requests WHERE status = 'Pending'")->fetchColumn();

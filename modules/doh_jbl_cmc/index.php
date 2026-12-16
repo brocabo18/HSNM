@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('doh_jbl_cmc');
 
 // â”€â”€ Module config â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 $MODULE_TABLE  = 'computers_doh_jbl_cmc';
@@ -623,7 +623,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add_c
             syncSatelliteComputerIpToIpModule($pdo, $MODULE_SLUG, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_number'] ?? '', $_POST['department'] ?? '', $_POST['department'] ?? '', null, $_POST['end_user'] ?? '');
             $success_msg = "Computer added successfully.";
         } catch (Exception $e) {
-            $error_msg = "Error adding computer: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Error adding computer');
         }
     }
 }
@@ -685,7 +685,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit_
             syncSatelliteComputerIpToIpModule($pdo, $MODULE_SLUG, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_number'] ?? '', $_POST['department'] ?? '', $_POST['department'] ?? '', $old_comp['ip_address'] ?? null, $_POST['end_user'] ?? '');
             $success_msg = "Computer updated successfully.";
         } catch (Exception $e) {
-            $error_msg = "Error updating computer: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Error updating computer');
         }
     }
 }
@@ -706,7 +706,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
         logAudit($pdo, 'delete_computer', "[$MODULE_LABEL] Deleted computer ID: $id", 'computer', $id);
         $success_msg = "Computer deleted successfully.";
     } catch (Exception $e) {
-        $error_msg = "Error deleting computer: " . $e->getMessage();
+        $error_msg = hsnmSafeError($e, 'Error deleting computer');
     }
 }
 

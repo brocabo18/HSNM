@@ -1,4 +1,5 @@
 <?php
+if (php_sapi_name() !== 'cli') { http_response_code(403); exit('Forbidden'); }
 /**
  * Migration Script: Add 'department' column to 'ips' table if missing
  * Usage: Run this file once via browser or CLI: php fix_ips_department_column.php

@@ -28,44 +28,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $username = trim($_POST['username'] ?? '');
         $password = $_POST['password'] ?? '';
         $facility = $_POST['facility'] ?? 'main';
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
         if ($username !== '' && $password !== '') {
             if (!$pdo) {
-                $error = "Database is unavailable. " . (defined('DB_ERROR') ? DB_ERROR : '');
+                $error = "Authentication service is temporarily unavailable. Please try again shortly.";
             } else {
                 try {
-                    $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ? AND is_active = true LIMIT 1");
-                    $stmt->execute([$username]);
-                    $user = $stmt->fetch();
+                    // Brute-force / rate-limit check: max 5 failed attempts per IP or username in 15 minutes
+                    $rlStmt = $pdo->prepare("
+                        SELECT COUNT(*) FROM audit_logs
+                        WHERE action_type = 'login_failed'
+                          AND (ip_address = ? OR LOWER(details) = LOWER(?))
+                          AND created_at >= NOW() - INTERVAL '15 minutes'
+                    ");
+                    $rlKey = "Failed login for username: " . $username;
+                    $rlStmt->execute([$clientIp, $rlKey]);
+                    $recentFailures = (int)$rlStmt->fetchColumn();
 
-                    if ($user && password_verify($password, $user['password'])) {
-                        session_regenerate_id(true); // Prevent Session Fixation
-                        $_SESSION['user_id'] = $user['id'];
-                        $_SESSION['username'] = $user['username'];
-                        $_SESSION['role'] = $user['role'];
-                        $_SESSION['module_access'] = $user['module_access']; // JSON string from DB
-                        $_SESSION['facility'] = $facility;
-
-                        $pdo->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")->execute([$user['id']]);
-                        logAudit($pdo, 'user_login', "User $username logged in (Facility: $facility)", 'user', $user['id']);
-
-                        $redirectMap = [
-                            'jasmc-st'    => ['mod' => 'jasmc_st',    'path' => BASE_URL . '/modules/jasmc_st/'],
-                            'jasmc-vt'    => ['mod' => 'jasmc_vt',    'path' => BASE_URL . '/modules/jasmc_vt/'],
-                            'doh-jbl-cmc' => ['mod' => 'doh_jbl_cmc', 'path' => BASE_URL . '/modules/doh_jbl_cmc/'],
-                        ];
-                        $targetUrl = BASE_URL . '/index';
-                        if (isset($redirectMap[$facility]) && canAccessModule($redirectMap[$facility]['mod'])) {
-                            $targetUrl = $redirectMap[$facility]['path'];
-                        }
-
-                        header("Location: " . $targetUrl);
-                        exit;
+                    if ($recentFailures >= 5) {
+                        $error = "Too many failed sign-in attempts. Please wait 15 minutes before trying again.";
                     } else {
-                        $error = "Invalid credentials or account is inactive.";
+                        $stmt = $pdo->prepare("SELECT * FROM users WHERE username = ? AND is_active = true LIMIT 1");
+                        $stmt->execute([$username]);
+                        $user = $stmt->fetch();
+
+                        if ($user && password_verify($password, $user['password'])) {
+                            session_regenerate_id(true); // Prevent Session Fixation
+                            $_SESSION['csrf_token'] = bin2hex(random_bytes(32)); // Rotate CSRF token post-auth
+                            $_SESSION['user_id'] = $user['id'];
+                            $_SESSION['username'] = $user['username'];
+                            $_SESSION['full_name'] = $user['full_name'] ?? $user['username'];
+                            $_SESSION['role'] = $user['role'];
+                            $_SESSION['module_access'] = $user['module_access']; // JSON string from DB
+                            $_SESSION['facility'] = $facility;
+
+                            $pdo->prepare("UPDATE users SET last_login = NOW() WHERE id = ?")->execute([$user['id']]);
+                            logAudit($pdo, 'user_login', "User $username logged in (Facility: $facility)", 'user', $user['id']);
+
+                            $redirectMap = [
+                                'jasmc-st'    => ['mod' => 'jasmc_st',    'path' => BASE_URL . '/modules/jasmc_st/'],
+                                'jasmc-vt'    => ['mod' => 'jasmc_vt',    'path' => BASE_URL . '/modules/jasmc_vt/'],
+                                'doh-jbl-cmc' => ['mod' => 'doh_jbl_cmc', 'path' => BASE_URL . '/modules/doh_jbl_cmc/'],
+                            ];
+                            $targetUrl = BASE_URL . '/index';
+                            if (isset($redirectMap[$facility]) && canAccessModule($redirectMap[$facility]['mod'])) {
+                                $targetUrl = $redirectMap[$facility]['path'];
+                            }
+
+                            header("Location: " . $targetUrl);
+                            exit;
+                        } else {
+                            logAudit($pdo, 'login_failed', $rlKey, 'user', $user ? $user['id'] : null);
+                            $error = "Invalid credentials or account is inactive.";
+                        }
                     }
                 } catch (Exception $e) {
-                    $error = "System error: " . $e->getMessage();
+                    error_log("[HSNM] Login error: " . $e->getMessage());
+                    $error = "Authentication error. Please try again later.";
                 }
             }
         } else {
@@ -81,86 +101,107 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $requested_role = 'viewer';
         }
         $department = trim($_POST['department'] ?? '');
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
         if ($full_name === '' || $username === '' || $department === '') {
             $error = "Full Name, Preferred Username, and Department / Unit are required.";
+        } elseif (!preg_match('/^[a-zA-Z0-9._-]{3,50}$/', $username)) {
+            $error = "Username must be 3–50 characters and contain only letters, numbers, dots, hyphens, or underscores.";
         } elseif (!$pdo) {
-            $error = "Database is unavailable. " . (defined('DB_ERROR') ? DB_ERROR : '');
+            $error = "Service is temporarily unavailable. Please try again later.";
         } else {
             try {
-                $pdo->exec("
-                    CREATE TABLE IF NOT EXISTS access_requests (
-                        id SERIAL PRIMARY KEY,
-                        full_name VARCHAR(100) NOT NULL,
-                        username VARCHAR(50) NOT NULL,
-                        facility VARCHAR(50) DEFAULT 'main',
-                        requested_role VARCHAR(50) DEFAULT 'viewer',
-                        department VARCHAR(120),
-                        status VARCHAR(20) DEFAULT 'Pending',
-                        assigned_facility VARCHAR(50),
-                        assigned_role VARCHAR(20),
-                        reviewed_by VARCHAR(50),
-                        review_note TEXT,
-                        reviewed_at TIMESTAMP,
-                        created_user_id INTEGER,
-                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                    )
-                ");
-
-                $chkUser = $pdo->prepare("SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?)");
-                $chkUser->execute([$username]);
-                $chkPending = $pdo->prepare("SELECT COUNT(*) FROM access_requests WHERE LOWER(username) = LOWER(?) AND status = 'Pending'");
-                $chkPending->execute([$username]);
-
-                if ((int)$chkUser->fetchColumn() > 0) {
-                    $error = "Username '$username' is already registered. Please sign in or choose another username.";
-                } elseif ((int)$chkPending->fetchColumn() > 0) {
-                    $error = "An approval request for '$username' is already pending supervisor review.";
+                // Rate limit registration submissions per IP
+                $regRl = $pdo->prepare("SELECT COUNT(*) FROM audit_logs WHERE action_type = 'access_request' AND ip_address = ? AND created_at >= NOW() - INTERVAL '15 minutes'");
+                $regRl->execute([$clientIp]);
+                if ((int)$regRl->fetchColumn() >= 5) {
+                    $error = "Too many approval requests from your network. Please wait 15 minutes.";
                 } else {
-                    $stmt = $pdo->prepare("INSERT INTO access_requests (full_name, username, facility, requested_role, department) VALUES (?, ?, ?, ?, ?)");
-                    $stmt->execute([$full_name, $username, $facility, $requested_role, $department]);
-                    $reqId = (int)$pdo->lastInsertId();
+                    $pdo->exec("
+                        CREATE TABLE IF NOT EXISTS access_requests (
+                            id SERIAL PRIMARY KEY,
+                            full_name VARCHAR(100) NOT NULL,
+                            username VARCHAR(50) NOT NULL,
+                            facility VARCHAR(50) DEFAULT 'main',
+                            requested_role VARCHAR(50) DEFAULT 'viewer',
+                            department VARCHAR(120),
+                            status VARCHAR(20) DEFAULT 'Pending',
+                            assigned_facility VARCHAR(50),
+                            assigned_role VARCHAR(20),
+                            reviewed_by VARCHAR(50),
+                            review_note TEXT,
+                            reviewed_at TIMESTAMP,
+                            created_user_id INTEGER,
+                            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                        )
+                    ");
 
-                    logAudit(
-                        $pdo,
-                        'access_request',
-                        "Approval request #SA-" . str_pad((string)$reqId, 4, '0', STR_PAD_LEFT) . " | User: $username ($full_name) | Facility: $facility | Role: $requested_role | Dept: $department",
-                        'user',
-                        $reqId ?: null
-                    );
+                    $chkUser = $pdo->prepare("SELECT COUNT(*) FROM users WHERE LOWER(username) = LOWER(?)");
+                    $chkUser->execute([$username]);
+                    $chkPending = $pdo->prepare("SELECT COUNT(*) FROM access_requests WHERE LOWER(username) = LOWER(?) AND status = 'Pending'");
+                    $chkPending->execute([$username]);
 
-                    $success = "Request #SA-" . str_pad((string)$reqId, 4, '0', STR_PAD_LEFT) . " queued for " . $username . ". Await supervisor approval.";
-                    $enteredUsername = '';
-                    $enteredFullName = '';
-                    $enteredDept = '';
-                    $reqRole = 'viewer';
+                    if ((int)$chkUser->fetchColumn() > 0 || (int)$chkPending->fetchColumn() > 0) {
+                        $error = "Username is unavailable or already pending supervisor review. Please choose another username.";
+                    } else {
+                        $stmt = $pdo->prepare("INSERT INTO access_requests (full_name, username, facility, requested_role, department) VALUES (?, ?, ?, ?, ?)");
+                        $stmt->execute([$full_name, $username, $facility, $requested_role, $department]);
+                        $reqId = (int)$pdo->lastInsertId();
+
+                        logAudit(
+                            $pdo,
+                            'access_request',
+                            "Approval request #SA-" . str_pad((string)$reqId, 4, '0', STR_PAD_LEFT) . " | User: $username ($full_name) | Facility: $facility | Role: $requested_role | Dept: $department",
+                            'user',
+                            $reqId ?: null
+                        );
+
+                        $success = "Request #SA-" . str_pad((string)$reqId, 4, '0', STR_PAD_LEFT) . " queued for " . $username . ". Await supervisor approval.";
+                        $enteredUsername = '';
+                        $enteredFullName = '';
+                        $enteredDept = '';
+                        $reqRole = 'viewer';
+                    }
                 }
             } catch (Exception $e) {
-                $error = "Unable to submit approval request: " . $e->getMessage();
+                error_log("[HSNM] Registration error: " . $e->getMessage());
+                $error = "Unable to submit approval request at this time.";
             }
         }
     } elseif ($action === 'forgot') {
         $mode = 'forgot';
         $identifier = trim($_POST['identifier'] ?? ($_POST['username'] ?? ''));
         $facility = trim($_POST['facility'] ?? 'main');
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
         if ($identifier === '') {
             $error = "Please enter your username or registered IHOMS email.";
         } else {
+            $throttled = false;
             if ($pdo) {
                 try {
-                    $stmt = $pdo->prepare("SELECT id, username FROM users WHERE username = ? OR email = ? LIMIT 1");
-                    $stmt->execute([$identifier, $identifier]);
-                    $matched = $stmt->fetch();
-                    $targetId = $matched ? $matched['id'] : null;
-                    $detail = "Password reset requested for '$identifier' (Facility: $facility)" . ($matched ? " [matched user: {$matched['username']}]" : " [no active match]");
-                    logAudit($pdo, 'password_reset_request', $detail, 'user', $targetId);
+                    $fpRl = $pdo->prepare("SELECT COUNT(*) FROM audit_logs WHERE action_type = 'password_reset_request' AND ip_address = ? AND created_at >= NOW() - INTERVAL '15 minutes'");
+                    $fpRl->execute([$clientIp]);
+                    if ((int)$fpRl->fetchColumn() >= 5) {
+                        $throttled = true;
+                    } else {
+                        $stmt = $pdo->prepare("SELECT id, username FROM users WHERE username = ? OR email = ? LIMIT 1");
+                        $stmt->execute([$identifier, $identifier]);
+                        $matched = $stmt->fetch();
+                        $targetId = $matched ? $matched['id'] : null;
+                        $detail = "Password reset requested for '$identifier' (Facility: $facility)" . ($matched ? " [matched user: {$matched['username']}]" : " [no active match]");
+                        logAudit($pdo, 'password_reset_request', $detail, 'user', $targetId);
+                    }
                 } catch (Exception $e) {
                     // Do not expose internal lookup errors on password recovery
                 }
             }
-            $success = "Reset request logged for " . $identifier . ". Coordinate with your IHOMS supervisor or Support Desk (Ext. 132) to complete credential recovery.";
-            $enteredIdentifier = '';
+            if ($throttled) {
+                $error = "Too many password recovery requests. Please wait 15 minutes before trying again.";
+            } else {
+                $success = "Reset request logged. If an active account matches, your IHOMS supervisor or Support Desk (Ext. 132) can complete credential recovery.";
+                $enteredIdentifier = '';
+            }
         }
     }
 }
@@ -544,7 +585,7 @@ $pageTitle = $pageTitleMap[$mode] ?? $pageTitleMap['login'];
                 <?php elseif (!$pdo): ?>
                     <div role="alert" class="flex items-center gap-gutter-sm px-3.5 py-2.5 rounded bg-light-error-container/60 dark:bg-dark-error-container/40 border border-light-error/40 dark:border-dark-error/40 text-light-on-error-container dark:text-dark-error">
                         <span class="material-symbols-outlined text-title-md shrink-0" aria-hidden="true">database</span>
-                        <span class="font-body text-body-sm">Database is offline: <?= defined('DB_ERROR') ? htmlspecialchars(DB_ERROR) : 'Unknown error' ?></span>
+                        <span class="font-body text-body-sm">Database service is currently unavailable. Please contact your administrator.</span>
                     </div>
                 <?php endif; ?>
 

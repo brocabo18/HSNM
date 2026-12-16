@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('ics');
 
 // Handle CSV Export
 // --- CSV Template Download ---
@@ -115,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = implode(", ", $msg_parts) . ".";
                 logAudit($pdo, 'import_ics', "Imported $imported ICS items (Skipped $duplicates)", 'ics', null);
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         }
     } elseif ($_POST['action'] === 'add_ics') {
@@ -157,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* logChangelog($pdo, 'feature', 'ICS Inventory', "Added ICS: $ics_no ($model)", "User: $user_accountable | Dept: $department | S/N: $serial_number"); removed */
                 $success_msg = "ICS Item added successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error adding item: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error adding item');
             }
         }
 
@@ -228,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $success_msg = "ICS Item updated successfully.";
 
                 } catch (Exception $e) {
-                    $error_msg = "Error updating item: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating item');
                 }
             }
         }
@@ -251,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del_ics) logChangelog($pdo, 'bugfix', 'ICS Inventory', "Removed ICS: ...", ...); removed — data changes not tracked in changelog */
                 $success_msg = "ICS Item deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting item: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting item');
             }
         }
     }
@@ -698,7 +698,7 @@ if (!$is_ajax) {
                                         class="item-checkbox rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]">
                                 </td>
                                 <td class="px-4 py-3 font-medium text-slate-900 dark:text-white whitespace-nowrap">
-                                    <a href="#" onclick='openEditModal(<?= json_encode($item) ?>)'
+                                    <a href="#" onclick='openEditModal(<?= hsnmJsonAttr($item) ?>)'
                                         class="text-primary hover:underline font-bold">
                                         <?= htmlspecialchars($item['ics_no'] ?: '-') ?>
                                     </a>

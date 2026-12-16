@@ -1,16 +1,21 @@
 @echo off
-set PGPASSWORD=fTYMTwPRmJIanIITTypnhLWbQQfZXxwQ
+REM Set RAILWAY_PGPASSWORD, RAILWAY_HOST, RAILWAY_PORT, RAILWAY_USER, RAILWAY_DB in your environment before running.
+if "%RAILWAY_PGPASSWORD%"=="" (
+    echo ERROR: RAILWAY_PGPASSWORD environment variable is not set.
+    exit /b 1
+)
+set PGPASSWORD=%RAILWAY_PGPASSWORD%
 set PSQL="C:\Program Files\PostgreSQL\18\bin\psql.exe"
-set HOST=reseau.proxy.rlwy.net
-set PORT=18700
-set USER=postgres
-set DB=railway
+if "%RAILWAY_HOST%"=="" set RAILWAY_HOST=localhost
+if "%RAILWAY_PORT%"=="" set RAILWAY_PORT=5432
+if "%RAILWAY_USER%"=="" set RAILWAY_USER=postgres
+if "%RAILWAY_DB%"=="" set RAILWAY_DB=railway
 
 echo Testing connection...
-%PSQL% -h %HOST% -p %PORT% -U %USER% -d %DB% -c "SELECT COUNT(*) FROM users;"
+%PSQL% -h %RAILWAY_HOST% -p %RAILWAY_PORT% -U %RAILWAY_USER% -d %RAILWAY_DB% -c "SELECT COUNT(*) FROM users;"
 echo.
 echo Importing data...
-%PSQL% -h %HOST% -p %PORT% -U %USER% -d %DB% -f "C:\xampp\htdocs\HSNM\database\schema_export.sql"
+%PSQL% -h %RAILWAY_HOST% -p %RAILWAY_PORT% -U %RAILWAY_USER% -d %RAILWAY_DB% -f "%~dp0schema_export.sql"
 echo.
 echo Done! Verifying...
-%PSQL% -h %HOST% -p %PORT% -U %USER% -d %DB% -c "SELECT table_name, (SELECT COUNT(*) FROM information_schema.columns WHERE table_name=t.table_name) as cols FROM information_schema.tables t WHERE table_schema='public' ORDER BY table_name;"
+%PSQL% -h %RAILWAY_HOST% -p %RAILWAY_PORT% -U %RAILWAY_USER% -d %RAILWAY_DB% -c "SELECT table_name, (SELECT COUNT(*) FROM information_schema.columns WHERE table_name=t.table_name) as cols FROM information_schema.tables t WHERE table_schema='public' ORDER BY table_name;"

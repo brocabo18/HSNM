@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Shared Inline Collapsible AJAX Panels (Add, Edit, Import CSV/XLSX) for main Computers & Outsourced Computers.
  * Expects $IS_OUTSOURCED (bool), $pdo, $printer_options, $scanner_options, $avr_ups_options, $staff_users, and optionally $supervisor_users.

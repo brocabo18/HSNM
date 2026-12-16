@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config.php';
-requireLogin();
+requireModuleAccess('ips_doh_jbl_cmc');
 
 $MODULE_TABLE     = 'ips_doh_jbl_cmc';
 $MODULE_LABEL     = 'DOH-JBL-CMC';

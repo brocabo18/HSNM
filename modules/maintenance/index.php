@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('maintenance');
 
 $success_msg = $error_msg = '';
 
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_
         ]);
         logAudit($pdo, 'add_maintenance', 'Maintenance record submitted for: ' . ($p['control_number']??''), 'maintenance');
         $success_msg = 'Maintenance record saved successfully.';
-    } catch (Exception $e) { $error_msg = 'Error: ' . $e->getMessage(); }
+    } catch (Exception $e) { $error_msg = hsnmSafeError($e, 'Error'); }
 }
 
 // ── Delete Maintenance ────────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delet
         $pdo->prepare("DELETE FROM maintenance WHERE id=?")->execute([$id]);
         logAudit($pdo, 'delete_maintenance', "Deleted maintenance ID: $id", 'maintenance', $id);
         $success_msg = 'Record deleted.';
-    } catch (Exception $e) { $error_msg = 'Error: ' . $e->getMessage(); }
+    } catch (Exception $e) { $error_msg = hsnmSafeError($e, 'Error'); }
 }
 
 $isAjaxPost = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') || (isset($_POST['ajax']) && $_POST['ajax'] === '1');

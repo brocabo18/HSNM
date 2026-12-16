@@ -5,11 +5,24 @@
 
 require_once __DIR__ . '/config.php';
 
-// Ensure authenticated session (return clean JSON on AJAX if session expired)
+// Ensure authenticated ADMIN session + CSRF on all requests (including AJAX POST test/sync)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['action'] ?? '', ['test', 'sync'], true)) {
     if (!isset($_SESSION['user_id'])) {
+        http_response_code(401);
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'error' => 'Session expired. Please refresh the page and log in again.']);
+        exit;
+    }
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Administrator privileges required.']);
+        exit;
+    }
+    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'error' => 'Security validation failed. Please refresh the page and try again.']);
         exit;
     }
 } else {
@@ -562,15 +575,7 @@ require_once __DIR__ . '/includes/sidebar.php';
 </div>
 
     <script>
-        const STORAGE_KEY = 'hsnm_neon_url_cache';
-
-        // Load saved URL from browser localStorage
-        window.addEventListener('DOMContentLoaded', () => {
-            const cached = localStorage.getItem(STORAGE_KEY);
-            if (cached) {
-                document.getElementById('neon_url').value = cached;
-            }
-        });
+        const CSRF_TOKEN = <?= json_encode(generateCsrfToken()) ?>;
 
         function appendLog(html) {
             const container = document.getElementById('logsContainer');
@@ -587,7 +592,6 @@ require_once __DIR__ . '/includes/sidebar.php';
                 alert("Please enter a valid remote connection URL.");
                 return;
             }
-            localStorage.setItem(STORAGE_KEY, neonUrl);
 
             const testBtn = document.getElementById('testBtn');
             const syncBtn = document.getElementById('syncBtn');
@@ -601,6 +605,7 @@ require_once __DIR__ . '/includes/sidebar.php';
             try {
                 const formData = new FormData();
                 formData.append('action', 'test');
+                formData.append('csrf_token', CSRF_TOKEN);
                 formData.append('neon_url', neonUrl);
 
                 const res = await fetch('sync_neon.php', { method: 'POST', body: formData });
@@ -646,7 +651,6 @@ require_once __DIR__ . '/includes/sidebar.php';
                 alert("Please enter a valid remote connection URL.");
                 return;
             }
-            localStorage.setItem(STORAGE_KEY, neonUrl);
 
             const testBtn = document.getElementById('testBtn');
             const syncBtn = document.getElementById('syncBtn');
@@ -662,6 +666,7 @@ require_once __DIR__ . '/includes/sidebar.php';
             try {
                 const formData = new FormData();
                 formData.append('action', 'sync');
+                formData.append('csrf_token', CSRF_TOKEN);
                 formData.append('neon_url', neonUrl);
                 if (allowDeletes) {
                     formData.append('allow_deletes', '1');

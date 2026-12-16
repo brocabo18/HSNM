@@ -1,13 +1,13 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('ics');
 
 $ids = $_GET['ids'] ?? '';
-if (empty($ids)) {
-    die("No items selected.");
+$idArray = array_values(array_filter(array_map('intval', explode(',', (string)$ids)), fn($v) => $v > 0));
+if (empty($idArray)) {
+    die("No valid items selected.");
 }
 
-$idArray = explode(',', $ids);
 $placeholders = implode(',', array_fill(0, count($idArray), '?'));
 
 try {
@@ -15,7 +15,8 @@ try {
     $stmt->execute($idArray);
     $items = $stmt->fetchAll();
 } catch (PDOException $e) {
-    die("Error fetching items: " . $e->getMessage());
+    error_log("ICS print_form error: " . $e->getMessage());
+    die("Error fetching selected items.");
 }
 
 if (empty($items)) {

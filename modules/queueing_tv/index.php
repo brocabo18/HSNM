@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('queueing_tv');
 
 // --- Export CSV ---
 // --- CSV Template Download ---
@@ -16,6 +16,7 @@ if (isset($_GET['download_template']) && $_GET['download_template'] === 'csv') {
 }
 
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    requireRole(['admin'], 'Administrator privileges required to export Queueing TV credentials.');
     $stmt = $pdo->query("SELECT * FROM queueing_tvs ORDER BY id ASC");
     $items = $stmt->fetchAll();
 
@@ -89,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'import_qtv', "Imported $imported Queueing TVs", 'queueing_tv');
                 /* logChangelog($pdo, 'feature', 'Queueing TVs', "Imported CSV data", "Records: $imported"); removed */
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         } else {
             $error_msg = "Please select a valid CSV file.";
@@ -116,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* logChangelog($pdo, 'feature', 'Queueing TV', "Added new Queueing TV", "IP: $ip_address"); removed */
                 $success_msg = "Queueing TV added successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error adding TV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error adding TV');
             }
         } else {
             $error_msg = "Location and Department are required.";
@@ -143,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* logChangelog($pdo, 'enhancement', 'Queueing TV', "Updated Queueing TV details", "IP: $ip_address"); removed */
                 $success_msg = "Queueing TV updated successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error updating TV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error updating TV');
             }
         }
     } elseif ($_POST['action'] === 'delete_qtv') {
@@ -156,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* logChangelog($pdo, 'bugfix', 'Queueing TV', "Removed Queueing TV", "ID: $id"); removed */
                 $success_msg = "Queueing TV deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting TV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting TV');
             }
         }
     }
@@ -555,15 +556,19 @@ require_once '../../includes/sidebar.php';
                                         <?php endif; ?>
                                     </td>
                                     <td class="p-4 text-xs font-mono text-blue-500">
-                                        <?php if($tv['remote_link']): ?>
-                                            <a href="<?= htmlspecialchars($tv['remote_link']) ?>" target="_blank" class="hover:underline"><?= htmlspecialchars($tv['remote_link']) ?></a>
+                                        <?php if($tv['remote_link'] && isValidHttpUrl($tv['remote_link'])): ?>
+                                            <a href="<?= safeHref($tv['remote_link']) ?>" target="_blank" rel="noopener noreferrer" class="hover:underline"><?= htmlspecialchars($tv['remote_link']) ?></a>
+                                        <?php elseif($tv['remote_link']): ?>
+                                            <span class="text-slate-500"><?= htmlspecialchars($tv['remote_link']) ?></span>
                                         <?php else: ?>
                                             -
                                         <?php endif; ?>
                                     </td>
                                     <td class="p-4 text-xs font-mono text-blue-500">
-                                        <?php if($tv['queuing_link']): ?>
-                                            <a href="<?= htmlspecialchars($tv['queuing_link']) ?>" target="_blank" class="hover:underline"><?= htmlspecialchars($tv['queuing_link']) ?></a>
+                                        <?php if($tv['queuing_link'] && isValidHttpUrl($tv['queuing_link'])): ?>
+                                            <a href="<?= safeHref($tv['queuing_link']) ?>" target="_blank" rel="noopener noreferrer" class="hover:underline"><?= htmlspecialchars($tv['queuing_link']) ?></a>
+                                        <?php elseif($tv['queuing_link']): ?>
+                                            <span class="text-slate-500"><?= htmlspecialchars($tv['queuing_link']) ?></span>
                                         <?php else: ?>
                                             -
                                         <?php endif; ?>

@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Shared form fields for Asset add/edit inline AJAX panels.
  * JS populates values for edit; fields start empty for add.

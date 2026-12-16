@@ -1,3 +1,4 @@
+<?php if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); } ?>
 /* Sticky Columns CSS for Module Tables */
 <style>
     /* First column: Checkbox - sticky */

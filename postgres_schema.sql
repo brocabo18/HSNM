@@ -39,10 +39,8 @@ CREATE TABLE IF NOT EXISTS access_requests (
 CREATE INDEX IF NOT EXISTS idx_access_requests_status ON access_requests(status);
 CREATE INDEX IF NOT EXISTS idx_access_requests_facility ON access_requests(facility);
 
--- Default Admin
-INSERT INTO users (username, password, full_name, role) VALUES
-('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'System Administrator', 'admin')
-ON CONFLICT (username) DO NOTHING;
+-- Initial admin account is provisioned dynamically by init_db.php (via ADMIN_INITIAL_PASSWORD or random CSPRNG secret)
+-- Never hardcode static bcrypt password hashes in schema files.
 
 -- Settings Table
 CREATE TABLE IF NOT EXISTS settings (

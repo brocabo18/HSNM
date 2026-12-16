@@ -4,11 +4,11 @@
  * Network Switch Inventory Management System
  */
 
-// Database credentials
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'network_inventory');
-define('DB_USER', 'root');
-define('DB_PASS', '');
+// Database credentials (read from environment variables)
+define('DB_HOST', getenv('SWITCH_DB_HOST') ?: 'localhost');
+define('DB_NAME', getenv('SWITCH_DB_NAME') ?: 'network_inventory');
+define('DB_USER', getenv('SWITCH_DB_USER') ?: 'root');
+define('DB_PASS', getenv('SWITCH_DB_PASS') !== false ? getenv('SWITCH_DB_PASS') : '');
 
 // Create PDO connection
 function getDBConnection()

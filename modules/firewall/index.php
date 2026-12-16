@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config.php';
-requireLogin();
+requireModuleAccess('firewall');
 
 // ── Handle Status Toggle (AJAX or regular POST) ──────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -31,8 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 exit;
             }
         } catch (Exception $e) {
+            $safeErr = hsnmSafeError($e, 'Failed to update firewall status');
             if (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])) {
-                http_response_code(500); echo json_encode(['error' => $e->getMessage()]); exit;
+                http_response_code(500); echo json_encode(['error' => $safeErr]); exit;
             }
         }
         header('Location: ' . $_SERVER['REQUEST_URI']);

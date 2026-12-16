@@ -1,4 +1,5 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) { http_response_code(403); exit('Forbidden'); }
 /**
  * Shared form fields for satellite computer inventory modules (JASMC-ST, JASMC-VT, DOH-JBL-CMC).
  * Included inside both Add and Edit inline AJAX panels.

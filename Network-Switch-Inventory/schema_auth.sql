@@ -36,14 +36,4 @@ CREATE TABLE IF NOT EXISTS user_sessions (
     INDEX idx_expires_at (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Insert default admin user
--- Username: admin
--- Password: password (hashed with bcrypt)
-INSERT INTO users (username, password, full_name, email, role) VALUES
-('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Administrator', 'admin@example.com', 'Admin');
-
--- Insert a test viewer user
--- Username: viewer
--- Password: password (hashed with bcrypt)
-INSERT INTO users (username, password, full_name, email, role) VALUES
-('viewer', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'Test Viewer', 'viewer@example.com', 'Viewer');
+-- Default static admin/viewer password seeds removed for security hardening.

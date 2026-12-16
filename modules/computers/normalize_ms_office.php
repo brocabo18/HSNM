@@ -5,8 +5,7 @@
  * Run once, then delete or disable this file.
  */
 require_once '../../config.php';
-requireLogin();
-if ($_SESSION['role'] !== 'admin') die('Admin only.');
+requireModuleAccess('computers', ['admin']);
 
 $mappings = [
     // PROFESSIONAL PLUS 2019

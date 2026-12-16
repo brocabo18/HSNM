@@ -20,11 +20,7 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- Default Admin (Password: admin123)
--- Hash generated from IP inventory default
-INSERT INTO users (username, password, full_name, role) VALUES
-('admin', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'System Administrator', 'admin')
-ON DUPLICATE KEY UPDATE username=username;
+-- Initial admin account must be provisioned with a strong unique password via CLI/init_db.php (no static hash seed)
 
 -- -----------------------------------------------------
 -- Settings Table (Unified System Settings)

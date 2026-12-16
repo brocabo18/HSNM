@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('ips_outsourced');
 
 // Excel Export (.xlsx with Building/Floor dropdowns)
 if (isset($_GET['export']) && $_GET['export'] === 'excel') {
@@ -281,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = implode(", ", $msg_parts) . ".";
                 logAudit($pdo, 'import_ips', "Imported $imported IPs (Skipped $duplicates)", 'ip', null);
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         } else {
             $error_msg = "Please upload a valid CSV file.";
@@ -362,7 +362,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'feature', 'IP Address Inventory', "Added IP: $ip ($hostname)", "Control #: $control_num | Location: $location | Status: $status | Type: $type"); removed */
                     $success_msg = "IP added successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error adding IP: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error adding IP');
                 }
             }
         }
@@ -466,7 +466,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         $error_msg = "Failed to update IP.";
                     }
                 } catch (Exception $e) {
-                    $error_msg = "Error updating IP: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating IP');
                 }
             }
         }
@@ -492,12 +492,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del_record) logChangelog($pdo, 'bugfix', 'IP Address Inventory', "Removed IP: {$del_record['ip_address']}", ...); removed — data changes not tracked in changelog */
                 $success_msg = "IP deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting IP: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting IP');
             }
         }
     } elseif ($_POST['action'] === 'ping_ip') {
-        $ip = $_POST['ip_address'] ?? '';
-        if ($ip) {
+        $ip = trim((string)($_POST['ip_address'] ?? ''));
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP)) {
             // Determine OS and set count flag
             if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
                 $cmd = "ping -n 4 " . escapeshellarg($ip);
@@ -737,7 +737,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = "No records needed updating.";
             }
         } catch (Exception $e) {
-            $error_msg = "Error updating Device Types: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Error updating Device Types');
         }
     } elseif ($_POST['action'] === 'batch_update_available_status') {
         // Auto-set status to 'available' for records where all key identity fields are empty,
@@ -769,7 +769,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = "No records needed updating. All statuses are correct.";
             }
         } catch (Exception $e) {
-            $error_msg = "Error updating Available status: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Error updating Available status');
         }
     }
 

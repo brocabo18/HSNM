@@ -4,7 +4,7 @@
  * Matches official template layout with multiple selection support.
  */
 require_once __DIR__ . '/../../config.php';
-requireLogin();
+requireModuleAccess('assets');
 
 $ids = [];
 if (!empty($_GET['ids'])) {

@@ -2,6 +2,14 @@
 .env
 .env.local
 .env.production
+.env.*.local
+
+# Database dumps & exports (never commit live data or credentials)
+*.dump
+dump.sql
+computers_dump.sql
+database/schema_export.sql
+*.sql.bak
 
 # Local XAMPP / migration scripts (not needed on server)
 null

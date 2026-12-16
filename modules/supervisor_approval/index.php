@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('supervisor_approval', ['admin', 'supervisor']);
 
 $success_msg = $error_msg = '';
 $current_user = $_SESSION['username'] ?? '';
@@ -72,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             $dupChk->execute([$cn_norm]);
                             if ($dupRow = $dupChk->fetch(PDO::FETCH_ASSOC)) {
                                 $who = trim((string)$dupRow['end_user']) !== '' ? $dupRow['end_user'] : ($dupRow['department'] ?? 'Inventory');
-                                $error_msg = "Cannot approve: Control Number <strong>" . htmlspecialchars($cn_norm) . "</strong> already exists in Computer Inventory (assigned to " . htmlspecialchars($who) . "). Please reject this duplicate submission instead.";
+                                $error_msg = "Cannot approve: Control Number '" . $cn_norm . "' already exists in Computer Inventory (assigned to " . $who . "). Please reject this duplicate submission instead.";
                                 $dup_cn_block = true;
                             }
                         }
@@ -161,14 +161,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                                 "Approved pending Computer | Control #: {$pc['control_number']} | Submitted by: {$pc['submitted_by_name']} | Supervisor: {$pc['confirmed_by_supervisor']}",
                                 'computer', $computer_id);
 
-                            $success_msg = "Computer <strong>" . htmlspecialchars($cn_norm !== '' ? $cn_norm : $pc['control_number']) . "</strong> approved and added to the inventory.";
+                            $success_msg = "Computer '" . ($cn_norm !== '' ? $cn_norm : $pc['control_number']) . "' approved and added to the inventory.";
                         } else {
                             $pdo->commit();
 
                             logAudit($pdo, 'reject_computer',
                                 "Rejected pending Computer | Control #: {$pc['control_number']} | Note: $review_note",
                                 'computer');
-                            $success_msg = "Submission for <strong>{$pc['control_number']}</strong> has been rejected.";
+                            $success_msg = "Submission for '{$pc['control_number']}' has been rejected.";
                         }
                     }
                 }
@@ -176,7 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                $error_msg = "Error: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error');
             }
         }
     }
@@ -208,7 +208,7 @@ try {
     $pending_list = $stmt->fetchAll(PDO::FETCH_ASSOC);
 } catch (Exception $e) {
     $pending_list = [];
-    $error_msg = "Could not fetch submissions: " . $e->getMessage();
+    $error_msg = hsnmSafeError($e, 'Could not fetch submissions');
 }
 
 $pending_count = 0;
@@ -254,13 +254,13 @@ require_once '../../includes/sidebar.php';
     <!-- Alerts -->
     <?php if ($success_msg): ?>
         <div class="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold flex items-center justify-between">
-            <div class="flex items-center gap-2"><span class="material-symbols-outlined text-sm">check_circle</span><span><?= $success_msg ?></span></div>
+            <div class="flex items-center gap-2"><span class="material-symbols-outlined text-sm">check_circle</span><span><?= htmlspecialchars($success_msg) ?></span></div>
             <button onclick="this.parentElement.remove()"><span class="material-symbols-outlined text-sm">close</span></button>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>
         <div class="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-xs font-semibold flex items-center justify-between">
-            <div class="flex items-center gap-2"><span class="material-symbols-outlined text-sm">error</span><?= $error_msg ?></div>
+            <div class="flex items-center gap-2"><span class="material-symbols-outlined text-sm">error</span><span><?= htmlspecialchars($error_msg) ?></span></div>
             <button onclick="this.parentElement.remove()"><span class="material-symbols-outlined text-sm">close</span></button>
         </div>
     <?php endif; ?>

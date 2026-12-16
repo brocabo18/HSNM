@@ -1,26 +1,62 @@
 <?php
+// Detect HTTPS accurately behind reverse proxies (Railway, Vercel, Render, Cloudflare)
+function hsnmIsHttps(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) {
+        return true;
+    }
+    if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') {
+        return true;
+    }
+    return false;
+}
+
 // Security Headers
 header("X-Frame-Options: DENY");
 header("X-Content-Type-Options: nosniff");
 header("X-XSS-Protection: 1; mode=block");
 header("Referrer-Policy: strict-origin-when-cross-origin");
+header("Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()");
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'");
+if (hsnmIsHttps()) {
+    header("Strict-Transport-Security: max-age=31536000; includeSubDomains");
+}
 /**
  * Hardware Network Management - Central Configuration
  */
 
-// Database Credentials — read from environment variables
-// Railway automatically provides DATABASE_URL for linked PostgreSQL services
-// For local development, set individual DB_* env vars or use the fallbacks below
-// Support Railway (DATABASE_URL) and Vercel/Neon (POSTGRES_URL / POSTGRES_URL_NON_POOLING)
+// Load local .env / .env.local variables into getenv() if not already set in process env
+foreach (['.env', '.env.local'] as $_hsnmEnvFileName) {
+    $_hsnmEnvPath = __DIR__ . '/' . $_hsnmEnvFileName;
+    if (is_file($_hsnmEnvPath) && is_readable($_hsnmEnvPath)) {
+        foreach (file($_hsnmEnvPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $_hsnmLine) {
+            $_hsnmLine = trim($_hsnmLine);
+            if ($_hsnmLine === '' || $_hsnmLine[0] === '#' || strpos($_hsnmLine, '=') === false) {
+                continue;
+            }
+            [$_hsnmKey, $_hsnmVal] = explode('=', $_hsnmLine, 2);
+            $_hsnmKey = trim($_hsnmKey);
+            $_hsnmVal = trim($_hsnmVal, " \t\n\r\0\x0B\"'");
+            if ($_hsnmKey !== '' && getenv($_hsnmKey) === false) {
+                putenv("$_hsnmKey=$_hsnmVal");
+                $_ENV[$_hsnmKey] = $_hsnmVal;
+            }
+        }
+    }
+}
+unset($_hsnmEnvFileName, $_hsnmEnvPath, $_hsnmLine, $_hsnmKey, $_hsnmVal);
+
+// Database Credentials — read from environment variables (.env / .env.local / host env)
 $env_db_url = getenv('DATABASE_URL') ?: (getenv('POSTGRES_URL') ?: getenv('POSTGRES_URL_NON_POOLING'));
 
 if ($env_db_url) {
-    // Parse the connection string: postgresql://user:pass@host:port/dbname
     $dbUrl = parse_url($env_db_url);
     define('DB_HOST', $dbUrl['host']);
     define('DB_PORT', $dbUrl['port'] ?? 5432);
     define('DB_NAME', ltrim($dbUrl['path'], '/'));
-    // Passwords on Vercel/Neon often contain special chars and are URL-encoded
     define('DB_USER', isset($dbUrl['user']) ? urldecode($dbUrl['user']) : '');
     define('DB_PASS', isset($dbUrl['pass']) ? urldecode($dbUrl['pass']) : '');
 } else {
@@ -28,7 +64,7 @@ if ($env_db_url) {
     define('DB_PORT', getenv('DB_PORT') ?: 5432);
     define('DB_NAME', getenv('DB_NAME') ?: 'unified_network_inventory');
     define('DB_USER', getenv('DB_USER') ?: 'postgres');
-    define('DB_PASS', getenv('DB_PASS') ?: 'ef95d058688B@');
+    define('DB_PASS', getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
 }
 
 // Application Settings
@@ -105,12 +141,12 @@ header("Pragma: no-cache");
 header("Expires: 0");
 
 if (session_status() === PHP_SESSION_NONE) {
-    // Security: HttpOnly and SameSite attributes
+    // Security: HttpOnly, proxy-aware Secure, and SameSite attributes
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => '/',
         'domain' => '',
-        'secure' => isset($_SERVER['HTTPS']),
+        'secure' => hsnmIsHttps(),
         'httponly' => true,
         'samesite' => 'Lax'
     ]);
@@ -135,7 +171,11 @@ function verifyCsrfToken($token)
         return true;
     }
 
-    return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+    return is_string($token)
+        && $token !== ''
+        && isset($_SESSION['csrf_token'])
+        && is_string($_SESSION['csrf_token'])
+        && hash_equals($_SESSION['csrf_token'], $token);
 }
 
 function getCsrfInput()
@@ -960,24 +1000,193 @@ function getIpDotClass($status)
 }
 
 /**
- * Check User Module Access
+ * Check User Module Access (fail-closed for non-admin accounts, with sub-module inheritance)
  */
 function canAccessModule($module)
 {
-    // If not logged in or no permissions set, default allow (or handle in requireLogin)
-    if (!isset($_SESSION['module_access']) || $_SESSION['module_access'] === null) {
+    if (!isset($_SESSION['user_id'])) {
+        return false;
+    }
+
+    $role = $_SESSION['role'] ?? 'viewer';
+
+    // Role-gated system modules
+    if ($module === 'settings') {
+        return $role === 'admin';
+    }
+    if ($module === 'supervisor_approval') {
+        return in_array($role, ['admin', 'supervisor'], true);
+    }
+    if ($module === 'trash') {
+        if (!in_array($role, ['admin', 'editor'], true)) {
+            return false;
+        }
+        if ($role === 'admin') {
+            return true;
+        }
+    }
+    if ($module === 'logs' && $role === 'viewer') {
+        return false;
+    }
+
+    if ($role === 'admin') {
         return true;
     }
 
-    $allowed_modules = json_decode($_SESSION['module_access'], true);
+    if (!isset($_SESSION['module_access']) || $_SESSION['module_access'] === null || $_SESSION['module_access'] === '') {
+        return false;
+    }
+
+    $allowed_modules = json_decode((string)$_SESSION['module_access'], true);
     if (!is_array($allowed_modules)) {
+        return false;
+    }
+
+    if (in_array($module, $allowed_modules, true)) {
         return true;
     }
 
-    // Admin always has access to settings, but maybe not other things if strictly restricted?
-    // Let's assume the session list is the source of truth.
+    // Sub-modules inherit access from their parent module in Settings
+    $ip_submodules = ['ips_dhcp', 'ips_outsourced', 'ips_jasmc_st', 'ips_jasmc_vt', 'ips_doh_jbl_cmc'];
+    if (in_array($module, $ip_submodules, true)) {
+        return in_array('ips', $allowed_modules, true);
+    }
 
-    return in_array($module, $allowed_modules);
+    $computer_submodules = ['assets', 'maintenance', 'outsourced', 'jasmc_st', 'jasmc_vt', 'doh_jbl_cmc', 'trash'];
+    if (in_array($module, $computer_submodules, true)) {
+        return in_array('computers', $allowed_modules, true);
+    }
+
+    return false;
+}
+
+/**
+ * Detect whether the current request expects a JSON response.
+ */
+function hsnmIsJsonRequest(): bool
+{
+    return isset($_GET['ajax'])
+        || isset($_GET['ajax_ping'])
+        || isset($_GET['ajax_search'])
+        || isset($_POST['ajax'])
+        || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
+        || (isset($_SERVER['HTTP_ACCEPT']) && stripos((string)$_SERVER['HTTP_ACCEPT'], 'application/json') !== false);
+}
+
+/**
+ * Deny request with 403 JSON or redirect to dashboard.
+ */
+function hsnmDenyAccess(string $message = 'Access denied. Insufficient permissions.'): void
+{
+    http_response_code(403);
+    if (hsnmIsJsonRequest()) {
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'success' => false, 'error' => $message, 'message' => $message]);
+        exit;
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+        die(htmlspecialchars($message, ENT_QUOTES, 'UTF-8'));
+    }
+    header("Location: " . BASE_URL . "/index");
+    exit;
+}
+
+/**
+ * Enforce module access, optional role allowlist, and read-only restriction for 'viewer' accounts.
+ */
+function requireModuleAccess(string $module, ?array $allowedRoles = null, bool $blockViewerMutations = true): void
+{
+    if (php_sapi_name() === 'cli' || defined('TEST_MODE')) {
+        return;
+    }
+    requireLogin();
+
+    if ($allowedRoles !== null) {
+        $role = $_SESSION['role'] ?? 'viewer';
+        if (!in_array($role, $allowedRoles, true)) {
+            hsnmDenyAccess('Access denied for your current role.');
+        }
+    }
+
+    if (!canAccessModule($module)) {
+        hsnmDenyAccess('You do not have access to this module.');
+    }
+
+    if ($blockViewerMutations && (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' || isset($_GET['ajax_ping']))) {
+        requireRole(['admin', 'supervisor', 'editor'], 'Read-only viewer accounts cannot modify records or trigger active scans.');
+    }
+}
+
+/**
+ * Enforce role requirement on the current request (especially mutating POST actions or credential exports).
+ */
+function requireRole(array $allowedRoles, string $message = 'Read-only accounts cannot perform this action.'): void
+{
+    if (php_sapi_name() === 'cli' || defined('TEST_MODE')) {
+        return;
+    }
+    requireLogin();
+    $role = $_SESSION['role'] ?? 'viewer';
+    if (!in_array($role, $allowedRoles, true)) {
+        hsnmDenyAccess($message);
+    }
+}
+
+/**
+ * Validate HTTP/HTTPS URL to block javascript: / data: / vbscript: XSS URIs.
+ */
+function isValidHttpUrl(string $url): bool
+{
+    $trimmed = trim($url);
+    if ($trimmed === '' || !preg_match('/^https?:\/\//i', $trimmed)) {
+        return false;
+    }
+    return filter_var($trimmed, FILTER_VALIDATE_URL) !== false;
+}
+
+/**
+ * Return safe escaped href attribute value (blocks javascript:/data: schemes even for legacy DB rows).
+ */
+function safeHref(?string $url): string
+{
+    $trimmed = trim((string)$url);
+    if (!isValidHttpUrl($trimmed)) {
+        return '#';
+    }
+    return htmlspecialchars($trimmed, ENT_QUOTES, 'UTF-8');
+}
+
+/**
+ * Log internal exception server-side and return a generic user-safe message without SQL/PDO internals.
+ */
+function hsnmSafeError(Throwable $e, string $context = 'Operation failed'): string
+{
+    error_log("[HSNM] {$context}: " . $e->getMessage());
+    return $context . '. Please check your input or contact the system administrator.';
+}
+
+/**
+ * Validate password complexity for new/reset accounts.
+ * Returns null if valid, or a human-readable requirement error string.
+ */
+function validatePasswordStrength(string $password): ?string
+{
+    if (strlen($password) < 10) {
+        return 'Password must be at least 10 characters long.';
+    }
+    if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/[0-9\W_]/', $password)) {
+        return 'Password must include uppercase, lowercase, and at least one number or symbol.';
+    }
+    return null;
+}
+
+/**
+ * Encode data safely for use inside an HTML-quoted onclick/attribute JS call.
+ */
+function hsnmJsonAttr($data): string
+{
+    $json = json_encode($data, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+    return htmlspecialchars($json !== false ? $json : 'null', ENT_QUOTES, 'UTF-8');
 }
 
 /**

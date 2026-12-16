@@ -1,15 +1,13 @@
 <?php
 // Adjust path to config based on location
-if (file_exists('../../config.php')) {
-    require_once '../../config.php';
+if (file_exists(__DIR__ . '/../../config.php')) {
+    require_once __DIR__ . '/../../config.php';
 } else {
     require_once 'config.php'; // Fallback if moved
 }
 
-// Ensure only admin or CLI can run this
-if (php_sapi_name() !== 'cli' && (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin')) {
-    die("Access denied. Admin privileges required.");
-}
+// Ensure only authenticated admin or CLI can run this
+requireModuleAccess('computers', ['admin']);
 
 echo "=== HSNM Computer-Office Sync Backfill Tool ===\n";
 echo "Scanning for computers with MS Office but no license entry...\n\n";

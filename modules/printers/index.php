@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('printers');
 
 // --- Auto-generate next Printer No. helper ---
 function getNextPrinterNo($pdo)
@@ -255,7 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'feature', 'Printers', "Added Printer: $printer_no", "Location: $location | Person: $person_responsible"); removed */
                     $success_msg = "Printer added successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error adding printer: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error adding printer');
                 }
             }
         }
@@ -313,7 +313,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $success_msg = "Printer updated successfully.";
 
                 } catch (Exception $e) {
-                    $error_msg = "Error updating printer: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating printer');
                 }
             }
         }
@@ -335,7 +335,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del) logChangelog($pdo, 'bugfix', 'Printers', "Removed Printer: ...", ...); removed — data changes not tracked in changelog */
                 $success_msg = "Printer deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting printer: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting printer');
             }
         }
 
@@ -395,7 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = implode(", ", $msg_parts) . ".";
                 logAudit($pdo, 'import_printers', "Imported $imported printers (Skipped $duplicates)", 'printers', null);
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         } else {
             $error_msg = "Please upload a valid CSV file.";
@@ -825,7 +825,7 @@ if (!$is_ajax) {
                                     <?= $row_offset + $i + 1 ?>
                                 </td>
                                 <td class="px-4 py-3 font-medium text-slate-900 dark:text-white whitespace-nowrap">
-                                    <a href="#" onclick='openEditModal(<?= json_encode($item) ?>)'
+                                    <a href="#" onclick='openEditModal(<?= hsnmJsonAttr($item) ?>)'
                                         class="text-primary hover:underline font-bold">
                                         <?= htmlspecialchars($item['printer_no']) ?>
                                     </a>

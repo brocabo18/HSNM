@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('trash', ['admin', 'editor']);
 
 $success_msg = $error_msg = '';
 $current_user     = $_SESSION['username']   ?? '';
@@ -44,11 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         logAudit($pdo, 'restore_computer',
                             "Restored Computer | Control #: {$row['control_number']} | User: {$row['end_user']}",
                             'computer', $id);
-                        $success_msg = "✅ Computer <strong>{$row['control_number']}</strong> restored to inventory.";
+                        $success_msg = "✅ Computer {$row['control_number']} restored to inventory.";
                     }
                 }
             } catch (Exception $e) {
-                $error_msg = "Error restoring: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error restoring');
             }
 
         // ── Permanent Delete ─────────────────────────────────────────────────
@@ -68,10 +68,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     logAudit($pdo, 'permanent_delete_computer',
                         "Permanently Deleted Computer | Control #: {$row['control_number']} | User: {$row['end_user']}",
                         'computer', $id);
-                    $success_msg = "🗑️ Computer <strong>{$row['control_number']}</strong> permanently deleted.";
+                    $success_msg = "🗑️ Computer {$row['control_number']} permanently deleted.";
                 }
             } catch (Exception $e) {
-                $error_msg = "Error permanently deleting: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error permanently deleting');
             }
 
         // ── Restore All ──────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'restore_all_computers', "Restored all $cnt trashed computers", 'computer');
                 $success_msg = "✅ All $cnt trashed computers restored.";
             } catch (Exception $e) {
-                $error_msg = "Error: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error');
             }
 
         // ── Empty Trash ──────────────────────────────────────────────────────
@@ -93,8 +93,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'empty_trash', "Permanently deleted $cnt trashed computers (empty trash)", 'computer');
                 $success_msg = "🗑️ Trash emptied — $cnt records permanently deleted.";
             } catch (Exception $e) {
-                $error_msg = "Error: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error emptying trash');
             }
+        } else {
+            $error_msg = "Access denied. Administrator privileges required for this action.";
         }
     }
 
@@ -187,7 +189,7 @@ require_once '../../includes/sidebar.php';
     <?php if ($success_msg): ?>
         <div class="px-4 py-3 bg-emerald-500/15 border border-emerald-500/30 rounded text-light-primary dark:text-dark-primary text-body-md flex items-center gap-2">
             <span class="material-symbols-outlined text-[18px]">check_circle</span>
-            <span><?= $success_msg ?></span>
+            <span><?= htmlspecialchars($success_msg) ?></span>
         </div>
     <?php endif; ?>
     <?php if ($error_msg): ?>

@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('computers');
 
 $success_msg = $error_msg = '';
 $is_ajax = isset($_GET['ajax']);
@@ -956,10 +956,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 logAudit($pdo, 'submit_computer', "Submitted Computer for Approval | Control #: $ctrl_num | User: $end_user | Confirmed by Supervisor: $confirmed_by_supervisor", 'computer');
                 $success_msg = "✅ Computer submitted for supervisor approval! It will appear in the main inventory once approved.";
                 if ($added_prefix !== null) {
-                    $success_msg .= " New prefix <strong>" . htmlspecialchars($added_prefix) . "</strong> was detected and added to the prefix list.";
+                    $success_msg .= " New prefix '" . $added_prefix . "' was detected and added to the prefix list.";
                 }
             } catch (Exception $e) {
-                $error_msg = "Error adding computer: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error adding computer');
             }
         }
     }
@@ -1266,7 +1266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 // Automatically update IP Address module (ips table) and set status active
                 syncComputerIpToIpModule($pdo, $_POST['ip_address'] ?? '', $_POST['mac_address'] ?? '', $_POST['control_number'] ?? '', $location_val, $dept_text, $old_comp['ip_address'] ?? null);
             } catch (Exception $e) {
-                $error_msg = "Error updating computer: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error updating computer');
             }
         }
     }
@@ -1298,10 +1298,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $del_comp_detail = "Trashed Computer | ID: $id | Control #: {$del_c['control_number']} | User: {$del_c['end_user']} | Dept: {$del_c['department']} | System Unit: {$del_c['system_unit']} | IP: {$del_c['ip_address']} | MAC: {$del_c['mac_address']} | OS: {$del_c['os']}";
             if ($del_c['remarks']) $del_comp_detail .= " | Remarks: {$del_c['remarks']}";
             logAudit($pdo, 'delete_computer', $del_comp_detail, 'computer', $id);
-            $success_msg = "Computer moved to Trash. <a href='" . BASE_URL . "/modules/trash/' class='underline font-bold'>View Trash →</a>";
+            $success_msg = "Computer moved to Trash.";
         }
     } catch (Exception $e) {
-        $error_msg = "Error deleting computer: " . $e->getMessage();
+        $error_msg = hsnmSafeError($e, 'Error deleting computer');
     }
 }
 
@@ -1623,7 +1623,7 @@ if (!$is_ajax) {
             <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between no-print">
                 <div class="flex items-center gap-gutter-sm">
                     <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
-                    <span><?= $success_msg ?></span>
+                    <span><?= htmlspecialchars($success_msg) ?></span>
                 </div>
                 <button type="button" onclick="this.parentElement.remove()" class="cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
             </div>

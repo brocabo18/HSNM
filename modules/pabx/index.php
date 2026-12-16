@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('pabx');
 
 // Handle CSV Export
 // --- CSV Template Download ---
@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $success_msg = implode(", ", $msg_parts) . ".";
                 logAudit($pdo, 'import_pabx', "Imported $imported PABX entries (Skipped $duplicates)", 'pabx', null);
             } catch (Exception $e) {
-                $error_msg = "Error importing CSV: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error importing CSV');
             }
         }
     } elseif ($_POST['action'] === 'add_entry') {
@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     /* logChangelog($pdo, 'feature', 'PABX Directory', "Added PABX Entry: $local_num ($display_name)", "Dept: $dept | Building: $building $floor"); removed */
                     $success_msg = "PABX entry added successfully.";
                 } catch (Exception $e) {
-                    $error_msg = "Error adding entry: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error adding entry');
                 }
             }
         } else {
@@ -179,7 +179,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $success_msg = "PABX entry updated successfully.";
 
                 } catch (Exception $e) {
-                    $error_msg = "Error updating entry: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating entry');
                 }
             }
         }
@@ -200,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 /* if ($del_pb) logChangelog($pdo, 'bugfix', 'PABX Directory', "Removed PABX Entry: ...", ...); removed — data changes not tracked in changelog */
                 $success_msg = "PABX entry deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting entry: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting entry');
             }
         }
     }
@@ -790,7 +790,7 @@ require_once '../../includes/sidebar.php';
                                         value="<?= $item['id'] ?>">
                                 </td>
                                 <td class="px-2 py-1 font-mono font-medium text-slate-900 dark:text-white whitespace-nowrap">
-                                    <button onclick='openEditModal(<?= json_encode($item) ?>)'
+                                    <button onclick='openEditModal(<?= hsnmJsonAttr($item) ?>)'
                                         class="text-left hover:text-primary hover:underline cursor-pointer transition-colors">
                                         <?= htmlspecialchars($item['local_number']) ?>
                                     </button>

@@ -199,8 +199,7 @@ $has_sync_issues = $stats['reconciliation']['total'] > 0;
     <div class="p-gutter-md rounded bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-center gap-3">
         <span class="material-symbols-outlined text-amber-500 text-2xl shrink-0">warning</span>
         <div class="font-body text-body-md">
-            <strong>Database Connection Alert:</strong> <?= htmlspecialchars($dbConnectionError) ?>.
-            Please verify the <code>DATABASE_URL</code> configuration.
+            <strong>Database Connection Alert:</strong> Unable to reach the primary database service. Please check server logs and verify the <code>DATABASE_URL</code> configuration.
         </div>
     </div>
     <?php endif; ?>

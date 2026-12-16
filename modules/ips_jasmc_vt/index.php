@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config.php';
-requireLogin();
+requireModuleAccess('ips_jasmc_vt');
 
 $MODULE_TABLE     = 'ips_jasmc_vt';
 $MODULE_LABEL     = 'JASMC-VT';

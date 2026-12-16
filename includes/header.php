@@ -1,4 +1,8 @@
 <?php
+if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === basename(__FILE__)) {
+    http_response_code(403);
+    exit('Forbidden');
+}
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -14,45 +18,13 @@ if (!defined('BASE_URL')) {
 }
 ?>
 <?php
-// Enforce Module Access Control
+// Enforce Module Access Control (matches both /modules/foo/ and extensionless /modules/foo)
 if (isset($_SESSION['user_id']) && function_exists('canAccessModule')) {
-    $current_uri = $_SERVER['REQUEST_URI'];
-    // Parse URL to find module name
-    // Matches /modules/{module_name}/
-    if (preg_match('/\/modules\/([a-zA-Z0-9_-]+)\//', $current_uri, $matches)) {
+    $current_uri = $_SERVER['REQUEST_URI'] ?? '';
+    if (preg_match('/\/modules\/([a-zA-Z0-9_-]+)(?:\/|$|\?)/', $current_uri, $matches)) {
         $module = $matches[1];
-
-        // Special case: Settings (Admin only, not in permissions list)
-        if ($module === 'settings') {
-            if ($_SESSION['role'] !== 'admin') {
-                header("Location: " . BASE_URL);
-                exit;
-            }
-        }
-        // Special case: Supervisor Approval (Admin/Supervisor role only, not in per-user module list)
-        elseif ($module === 'supervisor_approval') {
-            if (!in_array($_SESSION['role'] ?? '', ['admin', 'supervisor'])) {
-                header("Location: " . BASE_URL);
-                exit;
-            }
-        }
-        // Special case: Trash (admin and editor can access)
-        elseif ($module === 'trash') {
-            if (!in_array($_SESSION['role'] ?? '', ['admin', 'editor'])) {
-                header("Location: " . BASE_URL);
-                exit;
-            }
-        }
-        // IP Address sub-modules inherit 'ips' permission
-        elseif (in_array($module, ['ips_dhcp', 'ips_outsourced', 'ips_jasmc_st', 'ips_jasmc_vt', 'ips_doh_jbl_cmc'])) {
-            if (!canAccessModule('ips')) {
-                header("Location: " . BASE_URL);
-                exit;
-            }
-        }
-        // Standard modules
-        elseif (!canAccessModule($module)) {
-            header("Location: " . BASE_URL);
+        if (!canAccessModule($module)) {
+            header("Location: " . (BASE_URL ?: '/index'));
             exit;
         }
     }

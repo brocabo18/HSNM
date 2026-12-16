@@ -1,10 +1,10 @@
 <?php
-// Diagnostic health check — no session, no heavy includes
-http_response_code(200);
+// Minimal diagnostic health check — never disclose internal errors, versions, or environment metadata
 header('Content-Type: application/json');
+header('X-Content-Type-Options: nosniff');
 
-$dbUrl  = getenv('DATABASE_URL');
-$dbTest = 'not tested';
+$dbUrl = getenv('DATABASE_URL') ?: (getenv('POSTGRES_URL') ?: getenv('POSTGRES_URL_NON_POOLING'));
+$healthy = false;
 
 if ($dbUrl) {
     try {
@@ -13,24 +13,19 @@ if ($dbUrl) {
             'pgsql:host=%s;port=%s;dbname=%s;connect_timeout=3',
             $parts['host'],
             $parts['port'] ?? 5432,
-            ltrim($parts['path'], '/')
+            ltrim($parts['path'] ?? '', '/')
         );
-        $pdo    = new PDO($dsn, $parts['user'], $parts['pass']);
-        $dbTest = 'connected';
+        $user = isset($parts['user']) ? urldecode($parts['user']) : '';
+        $pass = isset($parts['pass']) ? urldecode($parts['pass']) : '';
+        $pdo  = new PDO($dsn, $user, $pass);
+        $pdo->query('SELECT 1');
+        $healthy = true;
     } catch (Exception $e) {
-        $dbTest = 'error: ' . $e->getMessage();
+        error_log('Health check DB error: ' . $e->getMessage());
     }
-} else {
-    $dbTest = 'DATABASE_URL not set';
 }
 
+http_response_code($healthy ? 200 : 503);
 echo json_encode([
-    'status'       => 'ok',
-    'php'          => phpversion(),
-    'time'         => date('Y-m-d H:i:s'),
-    'db_url'       => $dbUrl ? 'SET' : 'NOT SET',
-    'db_test'      => $dbTest,
-    'pdo_pgsql'    => extension_loaded('pdo_pgsql') ? 'loaded' : 'MISSING',
-    'app_env'      => getenv('APP_ENV') ?: 'not set',
-    'port'         => getenv('PORT') ?: 'not set',
-], JSON_PRETTY_PRINT);
+    'status' => $healthy ? 'ok' : 'degraded',
+]);

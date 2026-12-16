@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('ips_dhcp');
 
 $success_msg = $error_msg = '';
 $current_role = $_SESSION['role'] ?? 'viewer';
@@ -152,7 +152,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
         unlink($tmpFile);
         exit;
     } catch (Exception $e) {
-        $error_msg = "Export failed: " . $e->getMessage();
+        $error_msg = hsnmSafeError($e, 'Export failed');
     }
 }
 
@@ -228,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'assig
                         $success_msg = "Updated {$cnLabel} IP address to {$new_ip}.";
                     }
                 } catch (Exception $e) {
-                    $error_msg = "Error updating IP: " . $e->getMessage();
+                    $error_msg = hsnmSafeError($e, 'Error updating IP');
                 }
             }
         }
@@ -352,7 +352,7 @@ $monoInputClass = 'w-full px-3.5 py-2 rounded bg-light-surface-container dark:bg
         <div class="p-3 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary text-light-on-surface dark:text-dark-on-surface font-body text-body-md flex items-center justify-between">
             <div class="flex items-center gap-gutter-sm">
                 <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary">check_circle</span>
-                <span><?= $success_msg ?></span>
+                <span><?= htmlspecialchars($success_msg) ?></span>
             </div>
             <button type="button" onclick="this.parentElement.remove()"><span class="material-symbols-outlined text-[18px]">close</span></button>
         </div>

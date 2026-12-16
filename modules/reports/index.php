@@ -1,6 +1,6 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('reports');
 
 // NOTE: we deliberately use $rpt_module (not $module) here to avoid
 // collision with header.php which sets its own $module variable.

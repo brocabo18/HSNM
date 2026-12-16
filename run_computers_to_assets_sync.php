@@ -1,6 +1,6 @@
 <?php
 require_once 'config.php';
-requireLogin();
+requireRole(['admin'], 'Administrator access required.');
 
 $success_msg = '';
 $error_msg = '';
@@ -177,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            $error_msg = "Database synchronization error: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Database synchronization error');
         }
     }
 }

@@ -1,4 +1,5 @@
 <?php
+if (php_sapi_name() !== 'cli') { http_response_code(403); exit('Forbidden'); }
 /**
  * System Health Check Script
  * Checks for common bugs and issues in the HSNM system

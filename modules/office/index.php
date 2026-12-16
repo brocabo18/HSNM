@@ -1,9 +1,10 @@
 <?php
 require_once '../../config.php';
-requireLogin();
+requireModuleAccess('office');
 
-// --- CSV Export ---
+// --- CSV Export (Admin only — contains product keys and account passwords) ---
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    requireRole(['admin'], 'Administrator privileges required to export MS Office license credentials.');
     $stmt = $pdo->query("SELECT * FROM office_licenses ORDER BY id ASC");
     $items = $stmt->fetchAll();
 
@@ -81,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
             $success_msg = "Sync complete! $upd record(s) updated, $ins new record(s) created — $total total affected.";
         } catch (Exception $e) {
-            $error_msg = "Sync failed: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Sync failed');
         }
 
     } elseif ($_POST['action'] === 'add_license') {
@@ -115,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 error_log("Email sync failed: " . $sync_e->getMessage());
             }
         } catch (Exception $e) {
-            $error_msg = "Error adding license: " . $e->getMessage();
+            $error_msg = hsnmSafeError($e, 'Error adding license');
         }
 
     } elseif ($_POST['action'] === 'edit_license') {
@@ -172,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     error_log("Email sync failed: " . $sync_e->getMessage());
                 }
             } catch (Exception $e) {
-                $error_msg = "Error updating license: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error updating license');
             }
         }
     } elseif ($_POST['action'] === 'delete_license') {
@@ -193,7 +194,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 logAudit($pdo, 'delete_license', $del_lic_detail, 'office', $id);
                 $success_msg = "License deleted successfully.";
             } catch (Exception $e) {
-                $error_msg = "Error deleting license: " . $e->getMessage();
+                $error_msg = hsnmSafeError($e, 'Error deleting license');
             }
         }
     }
@@ -645,7 +646,7 @@ require_once '../../includes/sidebar.php';
                                         class="item-checkbox rounded border-slate-300 dark:border-[#232b3d] text-primary focus:ring-primary h-4 w-4 bg-slate-50 dark:bg-[#1a2130]">
                                 </td>
                                 <td class="px-2 py-1 font-mono text-slate-900 dark:text-white cursor-pointer hover:bg-primary/10 hover:text-primary transition-colors"
-                                    onclick='openEditModal(<?= json_encode($item) ?>)' title="Click to edit">
+                                    onclick='openEditModal(<?= hsnmJsonAttr($item) ?>)' title="Click to edit">
                                     <?= htmlspecialchars($item['control_number'] ?? '') ?>
                                 </td>
                                 <td class="px-2 py-1 text-slate-600 dark:text-slate-400">

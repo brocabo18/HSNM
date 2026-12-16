@@ -1,4 +1,5 @@
 <?php
+if (php_sapi_name() !== 'cli') { http_response_code(403); exit('Forbidden'); }
 /**
  * init_db.php — Run once at container startup (called from start.sh)
  * Initializes the PostgreSQL schema using postgres_schema.sql.
@@ -78,6 +79,24 @@ if (file_exists($additionalFile)) {
     } catch (PDOException $e) {
         echo "[init_db] Additional tables warning: " . $e->getMessage() . "\n";
     }
+}
+
+// Seed initial admin user ONLY when users table is empty (never use a static default hash)
+try {
+    $userCount = (int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
+    if ($userCount === 0) {
+        $initPass = getenv('ADMIN_INITIAL_PASSWORD') ?: ('HSNM-' . bin2hex(random_bytes(8)) . '!A');
+        $initHash = password_hash($initPass, PASSWORD_DEFAULT);
+        $insAdmin = $pdo->prepare("INSERT INTO users (username, password, full_name, role, is_active) VALUES ('admin', ?, 'System Administrator', 'admin', true) ON CONFLICT (username) DO NOTHING");
+        $insAdmin->execute([$initHash]);
+        if (!getenv('ADMIN_INITIAL_PASSWORD')) {
+            echo "[init_db] Provisioned initial 'admin' account with one-time generated password: {$initPass}\n";
+        } else {
+            echo "[init_db] Provisioned initial 'admin' account from ADMIN_INITIAL_PASSWORD.\n";
+        }
+    }
+} catch (PDOException $e) {
+    echo "[init_db] Admin bootstrap warning: " . $e->getMessage() . "\n";
 }
 
 echo "[init_db] Done.\n";
