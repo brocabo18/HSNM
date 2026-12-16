@@ -1263,4 +1263,210 @@ function checkDuplicateComputerFields(
 
     return $dups;
 }
+
+/**
+ * Analyze a control number prefix sequence across active `computers` and pending `pending_computers`.
+ * Detects missing (skipped) control numbers between 1 and max(existing_max, typed_num - 1).
+ */
+function analyzeControlNumberSequence(
+    PDO $pdo,
+    string $prefix,
+    ?int $typed_num = null,
+    int $max_suggestions = 10,
+    int $exclude_computer_id = 0
+): array {
+    $prefix = strtoupper(trim($prefix));
+    $like_prefix = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix);
+
+    $sql = "SELECT control_number FROM computers WHERE control_number ILIKE ? AND deleted_at IS NULL";
+    $params = [$like_prefix . '%'];
+    if ($exclude_computer_id > 0) {
+        $sql .= " AND id != ?";
+        $params[] = $exclude_computer_id;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    try {
+        $pstmt = $pdo->prepare("SELECT control_number FROM pending_computers WHERE control_number ILIKE ? AND approval_status = 'Pending'");
+        $pstmt->execute([$like_prefix . '%']);
+        $rows = array_merge($rows, $pstmt->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Exception $e) {}
+
+    $used_seq = [];
+    $seq_max  = 0;
+    $seq_pad  = 3;
+    $seq_last = null;
+
+    $max_any  = 0;
+    $pad_any  = 3;
+    $last_any = null;
+
+    foreach ($rows as $cn) {
+        $cn_trim = strtoupper(trim((string)$cn));
+        if (strpos($cn_trim, $prefix) !== 0) {
+            continue;
+        }
+        $after_prefix = substr($cn_trim, strlen($prefix));
+        if (preg_match('/^(\d+)$/', $after_prefix, $dm)) {
+            $num = (int)$dm[1];
+            if ($num > 0) {
+                $used_seq[$num] = true;
+            }
+            if ($num > $seq_max) {
+                $seq_max  = $num;
+                $seq_pad  = max(3, strlen($dm[1]));
+                $seq_last = $cn_trim;
+            }
+        } elseif (preg_match('/(\d+)$/', $after_prefix, $dm)) {
+            $num = (int)$dm[1];
+            if ($num > $max_any) {
+                $max_any  = $num;
+                $pad_any  = max(3, strlen($dm[1]));
+                $last_any = $cn_trim;
+            }
+        }
+    }
+
+    if ($seq_max > 0) {
+        $max_num = $seq_max;
+        $pad_len = $seq_pad;
+        $last_cn = $seq_last;
+        $next_cn = $prefix . str_pad((string)($max_num + 1), $pad_len, '0', STR_PAD_LEFT);
+    } elseif ($max_any > 0) {
+        $max_num = $max_any;
+        $pad_len = $pad_any;
+        $last_cn = $last_any;
+        $next_num = str_pad((string)($max_num + 1), $pad_len, '0', STR_PAD_LEFT);
+        $next_cn  = preg_replace('/\d+$/', $next_num, $last_cn);
+    } else {
+        $max_num = 0;
+        $pad_len = 3;
+        $last_cn = null;
+        $next_cn = $prefix . '001';
+    }
+
+    $db_skipped = [];
+    if ($seq_max > 1) {
+        for ($i = 1; $i < $seq_max; $i++) {
+            if (!isset($used_seq[$i])) {
+                $db_skipped[] = $prefix . str_pad((string)$i, $pad_len, '0', STR_PAD_LEFT);
+            }
+        }
+    }
+
+    $typed_skipped = [];
+    if ($typed_num !== null && $typed_num > ($max_num + 1) && $typed_num <= ($max_num + 500)) {
+        $start = max(1, $max_num + 1);
+        for ($i = $start; $i < $typed_num; $i++) {
+            if (!isset($used_seq[$i])) {
+                $typed_skipped[] = $prefix . str_pad((string)$i, $pad_len, '0', STR_PAD_LEFT);
+            }
+        }
+    }
+
+    // Prioritize numbers skipped by the user's current typed entry, then prior DB gaps
+    $all_skipped = !empty($typed_skipped)
+        ? array_values(array_unique(array_merge($typed_skipped, $db_skipped)))
+        : $db_skipped;
+
+    $total_skipped = count($all_skipped);
+    $suggestions   = array_slice($all_skipped, 0, max(1, $max_suggestions));
+
+    return [
+        'prefix'              => $prefix,
+        'last'                => $last_cn,
+        'next'                => $next_cn,
+        'max_num'             => $max_num,
+        'pad_len'             => $pad_len,
+        'skipped'             => $suggestions,
+        'first_skipped'       => $suggestions[0] ?? null,
+        'skipped_total'       => $total_skipped,
+        'db_skipped_count'    => count($db_skipped),
+        'typed_skipped_count' => count($typed_skipped),
+    ];
+}
+
+/**
+ * Split a control number into [prefix, digits_str] using non-greedy matching so
+ * zero-padded prefixes like JBL-AHPS-PC002 split as ['JBL-AHPS-PC', '002'].
+ */
+function splitControlNumberPrefixAndDigits(string $cn): ?array
+{
+    $cn = strtoupper(trim($cn));
+    if ($cn === '' || !preg_match('/^(.*?)(\d+)$/', $cn, $m)) {
+        return null;
+    }
+    $pfx = rtrim($m[1]);
+    if (!preg_match('/^[A-Z0-9]+(?:-[A-Z0-9]+)+-?$/', $pfx) || !preg_match('/[A-Z]/', $pfx)) {
+        return null;
+    }
+    return [$pfx, $m[2]];
+}
+
+/**
+ * Scan all computer control number prefixes across active & pending inventories
+ * and return prefixes that have skipped (missing) sequential control numbers.
+ */
+function findAllSkippedControlNumbers(PDO $pdo, int $max_per_prefix = 8): array
+{
+    $rows = [];
+    try {
+        $stmt = $pdo->query("SELECT control_number FROM computers WHERE deleted_at IS NULL AND control_number IS NOT NULL AND TRIM(control_number) != ''");
+        $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
+    } catch (Exception $e) {}
+
+    try {
+        $pstmt = $pdo->query("SELECT control_number FROM pending_computers WHERE approval_status = 'Pending' AND control_number IS NOT NULL AND TRIM(control_number) != ''");
+        $rows = array_merge($rows, $pstmt->fetchAll(PDO::FETCH_COLUMN));
+    } catch (Exception $e) {}
+
+    $groups = [];
+    foreach ($rows as $raw) {
+        $parts = splitControlNumberPrefixAndDigits((string)$raw);
+        if ($parts === null) {
+            continue;
+        }
+        [$pfx, $digits] = $parts;
+        $num = (int)$digits;
+        if ($num <= 0) {
+            continue;
+        }
+        if (!isset($groups[$pfx])) {
+            $groups[$pfx] = ['used' => [], 'max' => 0, 'pad' => 3, 'last' => null];
+        }
+        $groups[$pfx]['used'][$num] = true;
+        if ($num > $groups[$pfx]['max']) {
+            $groups[$pfx]['max']  = $num;
+            $groups[$pfx]['pad']  = max(3, strlen($digits));
+            $groups[$pfx]['last'] = strtoupper(trim((string)$raw));
+        }
+    }
+
+    $results = [];
+    foreach ($groups as $pfx => $info) {
+        if ($info['max'] <= 1) {
+            continue;
+        }
+        $skipped = [];
+        for ($i = 1; $i < $info['max']; $i++) {
+            if (!isset($info['used'][$i])) {
+                $skipped[] = $pfx . str_pad((string)$i, $info['pad'], '0', STR_PAD_LEFT);
+            }
+        }
+        if (!empty($skipped)) {
+            $results[] = [
+                'prefix'        => $pfx,
+                'last'          => $info['last'],
+                'next'          => $pfx . str_pad((string)($info['max'] + 1), $info['pad'], '0', STR_PAD_LEFT),
+                'skipped'       => array_slice($skipped, 0, max(1, $max_per_prefix)),
+                'skipped_total' => count($skipped),
+            ];
+        }
+    }
+
+    usort($results, fn($a, $b) => strcmp($a['prefix'], $b['prefix']));
+    return $results;
+}
 ?>

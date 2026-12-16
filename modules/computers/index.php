@@ -490,85 +490,33 @@ if (isset($_GET['action']) && $_GET['action'] === 'last_control_number') {
 
     if (empty($prefix)) { echo json_encode(['error' => 'Could not determine prefix']); exit; }
 
-    // Check if prefix is already in the known list
     $known_prefixes = getControlNumberPrefixes($pdo);
     $clean_pfx = extractControlNumberPrefix($prefix, true);
     $is_new_prefix = ($clean_pfx !== null) && !in_array($clean_pfx, $known_prefixes, true);
 
-    // Escape prefix for LIKE (PostgreSQL)
-    $like_prefix = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $prefix);
-
-    // Fetch from BOTH active computers AND pending_computers so queued items aren't reused
-    $stmt = $pdo->prepare("SELECT control_number FROM computers WHERE control_number ILIKE ? AND deleted_at IS NULL");
-    $stmt->execute([$like_prefix . '%']);
-    $rows = $stmt->fetchAll(PDO::FETCH_COLUMN);
-
-    try {
-        $pstmt = $pdo->prepare("SELECT control_number FROM pending_computers WHERE control_number ILIKE ? AND approval_status = 'Pending'");
-        $pstmt->execute([$like_prefix . '%']);
-        $rows = array_merge($rows, $pstmt->fetchAll(PDO::FETCH_COLUMN));
-    } catch (Exception $e) {}
-
-    if (empty($rows)) {
-        echo json_encode([
-            'prefix'        => $prefix,
-            'last'          => null,
-            'next'          => $prefix . '001',
-            'detected_pfx'  => $clean_pfx,
-            'is_new_prefix' => $is_new_prefix,
-        ]);
-        exit;
-    }
-
-    // Find the highest trailing numeric suffix across all matching control numbers.
-    $max_num = 0;
-    $pad_len  = 3;
-    $last_cn  = null;
-    foreach ($rows as $cn) {
-        $cn_trim = trim((string)$cn);
-        $after_prefix = substr($cn_trim, strlen($prefix));
-        if (preg_match('/(\d+)$/', $after_prefix, $dm)) {
-            $num = (int)$dm[1];
-            if ($num > $max_num) {
-                $max_num = $num;
-                $pad_len = strlen($dm[1]);   // preserve zero-padding width
-                $last_cn = strtoupper($cn_trim);
-            }
-        }
-    }
-
-    if ($max_num === 0) {
-        echo json_encode([
-            'prefix'        => $prefix,
-            'last'          => $rows[0] ?? null,
-            'next'          => $prefix . '001',
-            'detected_pfx'  => $clean_pfx,
-            'is_new_prefix' => $is_new_prefix,
-        ]);
-        exit;
-    }
-
-    $next_num = str_pad((string)($max_num + 1), $pad_len, '0', STR_PAD_LEFT);
-    $next_cn = preg_replace('/\d+$/', $next_num, $last_cn);
+    $seq = analyzeControlNumberSequence($pdo, $prefix);
 
     echo json_encode([
-        'prefix'        => $prefix,
-        'last'          => $last_cn,
-        'next'          => $next_cn,
+        'prefix'        => $seq['prefix'],
+        'last'          => $seq['last'],
+        'next'          => $seq['next'],
         'detected_pfx'  => $clean_pfx,
         'is_new_prefix' => $is_new_prefix,
+        'skipped'       => $seq['skipped'],
+        'first_skipped' => $seq['first_skipped'],
+        'skipped_total' => $seq['skipped_total'],
     ]);
     exit;
 }
 
-// ── AJAX: Check duplicate control number & detect new prefix ─────────────────
+// ── AJAX: Check duplicate control number, new prefix, & skipped sequence ─────
 if (isset($_GET['action']) && $_GET['action'] === 'check_control_number') {
     header('Content-Type: application/json');
     $cn         = strtoupper(trim($_GET['control_number'] ?? ''));
     $exclude_id = (int)($_GET['exclude_id'] ?? 0);
 
     if ($cn === '') {
-        echo json_encode(['duplicate' => false, 'message' => '', 'prefix' => null, 'is_new_prefix' => false]);
+        echo json_encode(['duplicate' => false, 'message' => '', 'prefix' => null, 'is_new_prefix' => false, 'skipped' => [], 'first_skipped' => null, 'skipped_total' => 0]);
         exit;
     }
 
@@ -577,11 +525,50 @@ if (isset($_GET['action']) && $_GET['action'] === 'check_control_number') {
     $known_prefixes = getControlNumberPrefixes($pdo);
     $is_new_prefix = ($detected_pfx !== null) && !in_array($detected_pfx, $known_prefixes, true);
 
-    echo json_encode([
+    $skipped_data = [
+        'skipped'             => [],
+        'first_skipped'       => null,
+        'skipped_total'       => 0,
+        'typed_skipped_count' => 0,
+        'db_skipped_count'    => 0,
+        'next'                => null,
+        'last'                => null,
+    ];
+    if ($cnParts = splitControlNumberPrefixAndDigits($cn)) {
+        $seq = analyzeControlNumberSequence($pdo, $cnParts[0], (int)$cnParts[1], 10, $exclude_id);
+        $skipped_data = [
+            'skipped'             => $seq['skipped'],
+            'first_skipped'       => $seq['first_skipped'],
+            'skipped_total'       => $seq['skipped_total'],
+            'typed_skipped_count' => $seq['typed_skipped_count'],
+            'db_skipped_count'    => $seq['db_skipped_count'],
+            'next'                => $seq['next'],
+            'last'                => $seq['last'],
+        ];
+    }
+
+    echo json_encode(array_merge([
         'duplicate'     => !empty($dups),
         'message'       => !empty($dups) ? $dups[0] : '',
         'prefix'        => $detected_pfx,
         'is_new_prefix' => $is_new_prefix,
+    ], $skipped_data));
+    exit;
+}
+
+// ── AJAX: Scan all prefixes for skipped control numbers ──────────────────────
+if (isset($_GET['action']) && $_GET['action'] === 'scan_skipped_control_numbers') {
+    header('Content-Type: application/json');
+    $items = findAllSkippedControlNumbers($pdo, 8);
+    $total_gaps = 0;
+    foreach ($items as $it) {
+        $total_gaps += (int)($it['skipped_total'] ?? 0);
+    }
+    echo json_encode([
+        'success'       => true,
+        'items'         => $items,
+        'prefix_count'  => count($items),
+        'total_skipped' => $total_gaps,
     ]);
     exit;
 }
@@ -1602,6 +1589,12 @@ if (!$is_ajax) {
                     <span class="material-symbols-outlined text-title-md">add</span>
                     <span>Add Computer</span>
                 </button>
+                <button type="button" onclick="openSkippedCtrlScanner()"
+                    title="Detect skipped control numbers across inventory"
+                    class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
+                    <span class="material-symbols-outlined text-title-md text-sky-500">find_in_page</span>
+                    <span>Skipped #s</span>
+                </button>
                 <button type="button" onclick="toggleInlinePanel('importComputerPanel')"
                     class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md cursor-pointer">
                     <span class="material-symbols-outlined text-title-md text-amber-500">upload_file</span>
@@ -2125,6 +2118,155 @@ if (!$is_ajax) {
             });
     }
 
+    function dismissSkippedBar(mode = 'add') {
+        const prefixId = (mode === 'edit') ? 'edit_ctrl_skipped_bar' : 'ctrl_skipped_bar';
+        const bar = document.getElementById(prefixId);
+        if (bar) bar.classList.add('hidden');
+    }
+
+    function applySkippedControlNumber(cn, mode = 'add') {
+        const isEdit = (mode === 'edit');
+        const input = document.getElementById(isEdit ? 'edit_control_number' : 'add_control_number');
+        const hint  = document.getElementById(isEdit ? 'edit_ctrl_num_hint' : 'ctrl_num_hint');
+        if (!input) return;
+        input.value = cn;
+        window.isFormDirty = true;
+        dismissSkippedBar(mode);
+        if (hint) {
+            setCtrlHintState(hint, input, 'ok', '✅ Using skipped control #: ' + cn);
+        }
+        checkControlNumberLive(cn, mode);
+    }
+
+    function updateSkippedCtrlBar(mode, data, typedCn = '') {
+        const isEdit = (mode === 'edit');
+        const input = document.getElementById(isEdit ? 'edit_control_number' : 'add_control_number');
+        const bar   = document.getElementById(isEdit ? 'edit_ctrl_skipped_bar' : 'ctrl_skipped_bar');
+        const lbl   = document.getElementById(isEdit ? 'edit_ctrl_skipped_label' : 'ctrl_skipped_label');
+        const chips = document.getElementById(isEdit ? 'edit_ctrl_skipped_chips' : 'ctrl_skipped_chips');
+        if (!bar || !lbl || !chips) return;
+
+        const currentVal = (input ? input.value : typedCn || '').trim().toUpperCase();
+        const rawSkipped = (data && Array.isArray(data.skipped)) ? data.skipped : [];
+        const skipped    = rawSkipped.filter(cn => cn !== currentVal);
+        const rawTotal   = (data && typeof data.skipped_total === 'number') ? data.skipped_total : rawSkipped.length;
+        const total      = Math.max(skipped.length, rawTotal - (rawSkipped.includes(currentVal) ? 1 : 0));
+
+        if (!skipped.length) {
+            bar.classList.add('hidden');
+            chips.innerHTML = '';
+            return;
+        }
+
+        if (data.typed_skipped_count && data.typed_skipped_count > 0 && typedCn) {
+            lbl.textContent = '⚠️ Skipped control # detected before ' + typedCn + ' (' + total + '):';
+        } else {
+            lbl.textContent = '⚠️ Skipped control # detected (' + total + '):';
+        }
+
+        chips.innerHTML = '';
+        const shown = skipped.slice(0, 5);
+        shown.forEach(function (cn) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'px-2 py-0.5 rounded bg-sky-500 text-white hover:bg-sky-600 font-mono text-label-sm cursor-pointer transition-colors';
+            btn.textContent = 'Use ' + cn;
+            btn.addEventListener('click', function () {
+                applySkippedControlNumber(cn, mode);
+            });
+            chips.appendChild(btn);
+        });
+
+        if (total > shown.length) {
+            const more = document.createElement('span');
+            more.className = 'px-2 py-0.5 rounded bg-sky-500/15 text-sky-600 dark:text-sky-300 font-label text-label-sm';
+            more.textContent = '+' + (total - shown.length) + ' more';
+            chips.appendChild(more);
+        }
+
+        bar.classList.remove('hidden');
+    }
+
+    function openSkippedCtrlScanner() {
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('skippedCtrlPanel', true, { open: true });
+        }
+        loadSkippedCtrlScanner();
+    }
+
+    function loadSkippedCtrlScanner() {
+        const body = document.getElementById('skippedCtrlScanBody');
+        if (!body) return;
+        body.innerHTML = '<div class="py-6 text-center text-light-outline dark:text-dark-outline">Scanning control number sequences…</div>';
+
+        fetch('?action=scan_skipped_control_numbers')
+            .then(r => r.json())
+            .then(data => {
+                if (!data || !data.success) {
+                    body.innerHTML = '<div class="p-3 rounded bg-light-error-container/30 text-light-error">Unable to scan skipped control numbers.</div>';
+                    return;
+                }
+                if (!data.items || !data.items.length) {
+                    body.innerHTML = '<div class="p-6 text-center rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant"><span class="material-symbols-outlined text-3xl text-emerald-500">verified</span><p class="mt-2 font-medium text-light-on-surface dark:text-dark-on-surface">No skipped control numbers detected across active &amp; pending sequences.</p></div>';
+                    return;
+                }
+
+                let html = '<div class="mb-3 flex items-center justify-between flex-wrap gap-2">'
+                    + '<span class="text-body-sm text-light-outline dark:text-dark-outline">Found <strong class="text-light-on-surface dark:text-dark-on-surface">' + data.total_skipped + '</strong> skipped number(s) across <strong class="text-light-on-surface dark:text-dark-on-surface">' + data.prefix_count + '</strong> prefix(es).</span>'
+                    + '</div>'
+                    + '<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">';
+
+                data.items.forEach(function (item) {
+                    const escPfx = String(item.prefix).replace(/'/g, "\\'");
+                    html += '<div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2">'
+                        + '<div class="flex items-center justify-between gap-2">'
+                        + '<span class="font-mono font-semibold text-light-on-surface dark:text-dark-on-surface">' + item.prefix + '</span>'
+                        + '<span class="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 font-label text-label-sm">' + item.skipped_total + ' skipped</span>'
+                        + '</div>'
+                        + '<div class="text-body-sm text-light-outline dark:text-dark-outline">Last used: <span class="font-mono">' + (item.last || '—') + '</span> · Next: <span class="font-mono">' + item.next + '</span></div>'
+                        + '<div class="flex flex-wrap gap-1.5 pt-1">';
+
+                    (item.skipped || []).forEach(function (cn) {
+                        const escCn = String(cn).replace(/'/g, "\\'");
+                        html += '<button type="button" onclick="useSkippedFromScanner(\'' + escPfx + '\', \'' + escCn + '\')" '
+                            + 'class="px-2 py-0.5 rounded bg-sky-500 hover:bg-sky-600 text-white font-mono text-label-sm cursor-pointer transition-colors">'
+                            + 'Use ' + cn + '</button>';
+                    });
+                    if (item.skipped_total > (item.skipped || []).length) {
+                        html += '<span class="px-2 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-outline dark:text-dark-outline text-label-sm">+' + (item.skipped_total - item.skipped.length) + ' more</span>';
+                    }
+
+                    html += '</div></div>';
+                });
+
+                html += '</div>';
+                body.innerHTML = html;
+            })
+            .catch(() => {
+                body.innerHTML = '<div class="p-3 rounded bg-light-error-container/30 text-light-error">Network error while scanning skipped control numbers.</div>';
+            });
+    }
+
+    function useSkippedFromScanner(prefix, cn) {
+        if (typeof toggleInlinePanel === 'function') {
+            toggleInlinePanel('addComputerPanel', true, { open: true });
+        }
+        const pick  = document.getElementById('ctrl_prefix_pick');
+        const input = document.getElementById('add_control_number');
+        const hint  = document.getElementById('ctrl_num_hint');
+        if (pick) {
+            const matchOpt = Array.from(pick.options).find(o => o.value === prefix);
+            if (matchOpt) pick.value = prefix;
+        }
+        if (input) {
+            input.value = cn;
+            window.isFormDirty = true;
+            setCtrlHintState(hint, input, 'ok', '✅ Suggested skipped control #: ' + cn);
+            checkControlNumberLive(cn, 'add');
+            input.focus();
+        }
+    }
+
     function checkControlNumberLive(val, mode = 'add') {
         const cn = (val || '').trim().toUpperCase();
         const isEdit = (mode === 'edit');
@@ -2133,6 +2275,7 @@ if (!$is_ajax) {
         if (!input || !hint) return;
         if (!cn) {
             setCtrlHintState(hint, input, 'info', '');
+            dismissSkippedBar(mode);
             if (!isEdit) updateNewPrefixBar(null, false);
             return;
         }
@@ -2146,6 +2289,7 @@ if (!$is_ajax) {
                 if (!isEdit) {
                     updateNewPrefixBar(data.prefix, !!data.is_new_prefix);
                 }
+                updateSkippedCtrlBar(mode, data, cn);
                 if (data.duplicate) {
                     setCtrlHintState(hint, input, 'dup', '⛔ Duplicate: ' + data.message);
                 } else {
@@ -2199,6 +2343,7 @@ if (!$is_ajax) {
         const input = document.getElementById('add_control_number');
         const hint  = document.getElementById('ctrl_num_hint');
         updateNewPrefixBar(null, false);
+        dismissSkippedBar('add');
         if (!prefix) {
             input.value = '';
             setCtrlHintState(hint, input, 'info', '');
@@ -2213,12 +2358,14 @@ if (!$is_ajax) {
                 return;
             }
             input.value = data.next;
-            setCtrlHintState(
-                hint, input, 'ok',
-                data.last
-                    ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
-                    : 'No existing records for "' + prefix + '". Suggested: ' + data.next
-            );
+            let msg = data.last
+                ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
+                : 'No existing records for "' + prefix + '". Suggested: ' + data.next;
+            if (data.skipped_total > 0 && data.first_skipped) {
+                msg += '  (⚠️ ' + data.skipped_total + ' skipped: ' + data.first_skipped + ')';
+            }
+            setCtrlHintState(hint, input, 'ok', msg);
+            updateSkippedCtrlBar('add', data);
             checkControlNumberLive(input.value, 'add');
         });
     }
@@ -2229,9 +2376,10 @@ if (!$is_ajax) {
         if (!val) {
             setCtrlHintState(document.getElementById('ctrl_num_hint'), input, 'info', '');
             updateNewPrefixBar(null, false);
+            dismissSkippedBar('add');
             return;
         }
-        // If it already ends with 3+ digits, leave the number alone and run duplicate + new-prefix check
+        // If it already ends with 3+ digits, leave the number alone and run duplicate + new-prefix + skipped check
         if (/\d{3,}$/.test(val)) {
             checkControlNumberLive(val, 'add');
             return;
@@ -2265,17 +2413,33 @@ if (!$is_ajax) {
             }
             if (data.next) {
                 input.value = data.next;
-                setCtrlHintState(
-                    hint, input, 'ok',
-                    data.last
-                        ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
-                        : 'No existing records for "' + (data.prefix || prefix) + '". Suggested: ' + data.next
-                );
+                let msg = data.last
+                    ? '✅ Last used: ' + data.last + '  →  Suggested next: ' + data.next
+                    : 'No existing records for "' + (data.prefix || prefix) + '". Suggested: ' + data.next;
+                if (data.skipped_total > 0 && data.first_skipped) {
+                    msg += '  (⚠️ ' + data.skipped_total + ' skipped: ' + data.first_skipped + ')';
+                }
+                setCtrlHintState(hint, input, 'ok', msg);
                 updateNewPrefixBar(data.detected_pfx || prefix, !!data.is_new_prefix);
+                updateSkippedCtrlBar('add', data);
                 checkControlNumberLive(input.value, 'add');
             }
         });
     }
+
+    // Clear hints & suggestion bars when Add Computer form resets
+    document.addEventListener('DOMContentLoaded', function () {
+        const addForm = document.getElementById('addComputerForm');
+        if (addForm) {
+            addForm.addEventListener('reset', function () {
+                const input = document.getElementById('add_control_number');
+                const hint  = document.getElementById('ctrl_num_hint');
+                if (hint && input) setCtrlHintState(hint, input, 'info', '');
+                updateNewPrefixBar(null, false);
+                dismissSkippedBar('add');
+            });
+        }
+    });
 
     function openEditModal(item) {
         document.getElementById('edit_id').value = item.id;
@@ -2302,6 +2466,7 @@ if (!$is_ajax) {
         const editCnEl = document.getElementById('edit_control_number');
         editCnEl.value = item.control_number || '';
         setCtrlHintState(document.getElementById('edit_ctrl_num_hint'), editCnEl, 'info', '');
+        dismissSkippedBar('edit');
         document.getElementById('edit_system_unit').value = item.system_unit || '';
         document.getElementById('edit_system_unit_sn').value = item.system_unit_sn || '';
         document.getElementById('edit_monitor').value = item.monitor || '';

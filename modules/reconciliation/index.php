@@ -366,9 +366,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($isAjaxPost) {
         header('Content-Type: application/json');
         if ($error_msg) {
-            echo json_encode(['ok' => false, 'error' => strip_tags($error_msg)]);
+            $errPlain = strip_tags($error_msg);
+            echo json_encode(['success' => false, 'ok' => false, 'error' => $errPlain, 'message' => $errPlain]);
         } else {
-            echo json_encode(['ok' => true, 'message' => strip_tags($success_msg)]);
+            $okPlain = strip_tags($success_msg);
+            echo json_encode(['success' => true, 'ok' => true, 'message' => $okPlain]);
         }
         exit;
     }

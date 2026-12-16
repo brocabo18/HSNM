@@ -115,6 +115,15 @@ $office_list    = ['MICROSOFT 365','PROFESSIONAL PLUS 2024','LTSC 2024','HOME & 
                             <span id="ctrl_new_prefix_label" class="truncate"></span>
                             <button type="button" id="ctrl_add_prefix_btn" onclick="addDetectedPrefixToList()" class="shrink-0 px-2 py-0.5 rounded bg-amber-500 text-white font-label text-label-sm cursor-pointer">+ Add to List</button>
                         </div>
+                        <div id="ctrl_skipped_bar" class="hidden flex flex-col gap-1.5 px-2.5 py-2 rounded bg-sky-500/10 border border-sky-500/30 font-body text-body-sm text-sky-600 dark:text-sky-400">
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="ctrl_skipped_label" class="font-medium"></span>
+                                <button type="button" onclick="dismissSkippedBar('add')" title="Dismiss" class="text-sky-500/70 hover:text-sky-500 cursor-pointer leading-none">
+                                    <span class="material-symbols-outlined text-[15px]">close</span>
+                                </button>
+                            </div>
+                            <div id="ctrl_skipped_chips" class="flex flex-wrap gap-1.5"></div>
+                        </div>
                     <?php else: ?>
                         <div class="flex items-center">
                             <span class="px-2.5 py-2 font-mono text-body-sm font-bold bg-violet-500/10 text-violet-400 border border-light-outline-variant dark:border-dark-outline-variant border-r-0 rounded-l whitespace-nowrap">JBL-OS-</span>
@@ -317,6 +326,15 @@ $office_list    = ['MICROSOFT 365','PROFESSIONAL PLUS 2024','LTSC 2024','HOME & 
                     <?php if (!$is_os): ?>
                         <input type="text" name="control_number" id="edit_control_number" required oninput="onControlNumberInput(this, 'edit')" onblur="checkControlNumberLive(this.value, 'edit')" class="<?= $fcm ?> uppercase">
                         <p id="edit_ctrl_num_hint" class="font-body text-body-sm text-light-outline dark:text-dark-outline hidden"></p>
+                        <div id="edit_ctrl_skipped_bar" class="hidden flex flex-col gap-1.5 px-2.5 py-2 rounded bg-sky-500/10 border border-sky-500/30 font-body text-body-sm text-sky-600 dark:text-sky-400">
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="edit_ctrl_skipped_label" class="font-medium"></span>
+                                <button type="button" onclick="dismissSkippedBar('edit')" title="Dismiss" class="text-sky-500/70 hover:text-sky-500 cursor-pointer leading-none">
+                                    <span class="material-symbols-outlined text-[15px]">close</span>
+                                </button>
+                            </div>
+                            <div id="edit_ctrl_skipped_chips" class="flex flex-wrap gap-1.5"></div>
+                        </div>
                     <?php else: ?>
                         <input type="text" name="control_number" id="edit_control_number" required oninput="enforceOsPrefix(this)" class="<?= $fcm ?>">
                         <p class="font-body text-body-sm text-light-outline dark:text-dark-outline">Must start with <span class="font-mono text-violet-400">JBL-OS-</span></p>
@@ -449,3 +467,30 @@ $office_list    = ['MICROSOFT 365','PROFESSIONAL PLUS 2024','LTSC 2024','HOME & 
         </div>
     </form>
 </section>
+
+<?php if (!$is_os): ?>
+<!-- Inline Panel 4: Skipped Control Numbers Scanner -->
+<section id="skippedCtrlPanel" data-panel-group="main-comps" aria-labelledby="skipped-ctrl-heading"
+    class="hsnm-inline-panel hidden no-print rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-sky-500/60 p-gutter-lg">
+    <div class="flex items-center justify-between pb-gutter-md mb-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant gap-gutter-sm flex-wrap">
+        <div class="flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-title-md text-sky-500">find_in_page</span>
+            <div>
+                <h2 id="skipped-ctrl-heading" class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Skipped Control Number Detector</h2>
+                <p class="font-body text-body-sm text-light-outline dark:text-dark-outline">Gaps detected in active &amp; pending control number sequences. Click any suggested number to assign it in Add Computer.</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-gutter-xs">
+            <button type="button" onclick="loadSkippedCtrlScanner()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]">refresh</span> Rescan
+            </button>
+            <button type="button" data-close-panel="skippedCtrlPanel" class="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-on-surface dark:text-dark-on-surface cursor-pointer">
+                <span class="material-symbols-outlined text-[18px]">close</span> Close
+            </button>
+        </div>
+    </div>
+    <div id="skippedCtrlScanBody" class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        Loading skipped control numbers…
+    </div>
+</section>
+<?php endif; ?>

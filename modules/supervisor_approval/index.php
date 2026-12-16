@@ -79,6 +79,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
 
                     if (!$dup_cn_block) {
+                        $pdo->beginTransaction();
+
                         // Update pending record
                         $upd = $pdo->prepare("
                             UPDATE pending_computers SET
@@ -129,6 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                             ]);
                             $computer_id = $pdo->lastInsertId();
 
+                            $pdo->commit();
+
                             // Sync firewall status
                             if (!empty($cn_norm)) {
                                 try {
@@ -145,6 +149,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                                 } catch (Exception $fe) { /* silent */ }
                             }
 
+                            // Sync IP address to IP module if present
+                            if (!empty($pc['ip_address']) && function_exists('syncComputerIpToIpModule')) {
+                                syncComputerIpToIpModule($pdo, $pc['ip_address'], $pc['mac_address'] ?? '', $cn_norm !== '' ? $cn_norm : ($pc['control_number'] ?? ''), $pc['department'] ?? '');
+                            }
+
                             // Sync to asset inventory
                             if (function_exists('syncComputerToAsset')) syncComputerToAsset($pdo, $computer_id);
 
@@ -154,6 +163,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
                             $success_msg = "Computer <strong>" . htmlspecialchars($cn_norm !== '' ? $cn_norm : $pc['control_number']) . "</strong> approved and added to the inventory.";
                         } else {
+                            $pdo->commit();
+
                             logAudit($pdo, 'reject_computer',
                                 "Rejected pending Computer | Control #: {$pc['control_number']} | Note: $review_note",
                                 'computer');
@@ -162,6 +173,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                 }
             } catch (Exception $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
                 $error_msg = "Error: " . $e->getMessage();
             }
         }
@@ -170,9 +184,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($isAjaxPost) {
         header('Content-Type: application/json');
         if ($error_msg) {
-            echo json_encode(['ok' => false, 'error' => strip_tags($error_msg)]);
+            $errPlain = strip_tags($error_msg);
+            echo json_encode(['success' => false, 'ok' => false, 'error' => $errPlain, 'message' => $errPlain]);
         } else {
-            echo json_encode(['ok' => true, 'message' => strip_tags($success_msg)]);
+            $okPlain = strip_tags($success_msg);
+            echo json_encode(['success' => true, 'ok' => true, 'message' => $okPlain]);
         }
         exit;
     }
@@ -212,9 +228,11 @@ require_once '../../includes/sidebar.php';
         <div class="flex flex-col gap-1">
             <div class="flex items-center gap-2">
                 <span class="px-2 py-0.5 rounded text-[11px] font-semibold tracking-wider uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">Supervisor Approval</span>
+                <span data-hsnm-refresh="supervisor-header-badge">
                 <?php if ($pending_count > 0): ?>
                     <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-light-error-container/60 dark:bg-dark-error-container/40 text-light-on-error-container dark:text-dark-error border border-light-error/25 dark:border-dark-error/25"><?= $pending_count ?> Pending</span>
                 <?php endif; ?>
+                </span>
             </div>
             <h1 class="font-headline text-headline-md text-light-on-background dark:text-dark-on-background">Computer Approval Queue</h1>
             <p class="font-body text-body-md text-light-outline dark:text-dark-outline">Review and approve new computer additions submitted by staff.</p>
@@ -247,7 +265,13 @@ require_once '../../includes/sidebar.php';
         </div>
     <?php endif; ?>
 
-    <div id="ajax-toast" class="hidden rounded px-4 py-2.5 text-sm font-medium flex items-center justify-between gap-3 border"></div>
+    <div id="ajax-toast" role="status" aria-live="polite" class="hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary no-print">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+            <span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0">check_circle</span>
+            <span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>
+        </div>
+        <button type="button" onclick="document.getElementById('ajax-toast').classList.add('hidden');document.getElementById('ajax-toast').classList.remove('flex');" class="ml-3 text-light-outline dark:text-dark-outline cursor-pointer"><span class="material-symbols-outlined text-[18px]">close</span></button>
+    </div>
 
     <div data-hsnm-refresh="approval-workspace" class="space-y-4">
     <?php if (empty($pending_list)): ?>

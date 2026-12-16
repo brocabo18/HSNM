@@ -18,14 +18,7 @@
 
     function ensureToastElement() {
         var toast = document.getElementById('ajax-toast');
-        if (toast) return toast;
-
-        toast = document.createElement('div');
-        toast.id = 'ajax-toast';
-        toast.setAttribute('role', 'status');
-        toast.setAttribute('aria-live', 'polite');
-        toast.className = 'hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary mb-gutter-md no-print';
-        toast.innerHTML =
+        var innerHtml =
             '<div class="flex items-center gap-gutter-sm min-w-0">' +
                 '<span id="ajax-toast-icon" class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary shrink-0" aria-hidden="true">check_circle</span>' +
                 '<span id="ajax-toast-text" class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface truncate"></span>' +
@@ -33,6 +26,30 @@
             '<button type="button" id="ajax-toast-close" class="ml-3 text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface cursor-pointer" aria-label="Dismiss notification">' +
                 '<span class="material-symbols-outlined text-[18px]">close</span>' +
             '</button>';
+
+        if (toast) {
+            if (!toast.querySelector('#ajax-toast-text')) {
+                toast.setAttribute('role', 'status');
+                toast.setAttribute('aria-live', 'polite');
+                toast.className = 'hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary mb-gutter-md no-print';
+                toast.innerHTML = innerHtml;
+                var existingClose = toast.querySelector('#ajax-toast-close');
+                if (existingClose) {
+                    existingClose.addEventListener('click', function () {
+                        toast.classList.add('hidden');
+                        toast.classList.remove('flex');
+                    });
+                }
+            }
+            return toast;
+        }
+
+        toast = document.createElement('div');
+        toast.id = 'ajax-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+        toast.className = 'hidden items-center justify-between px-gutter-md py-2.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-primary dark:border-dark-primary mb-gutter-md no-print';
+        toast.innerHTML = innerHtml;
 
         var root = getWorkspaceRoot();
         var header = root.querySelector('header');
@@ -196,7 +213,20 @@
             return;
         }
 
-        var submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+        var submitter = e.submitter || null;
+        var formData;
+        try {
+            formData = submitter ? new FormData(form, submitter) : new FormData(form);
+        } catch (_) {
+            formData = new FormData(form);
+        }
+        // Fallback: if submitter had name/value and wasn't included (e.g. edge cases), append explicitly
+        if (submitter && submitter.name && !formData.has(submitter.name)) {
+            formData.append(submitter.name, submitter.value || '');
+        }
+        if (!formData.has('ajax')) formData.append('ajax', '1');
+
+        var submitBtn = submitter || form.querySelector('button[type="submit"], input[type="submit"]');
         var origHtml = submitBtn ? submitBtn.innerHTML : null;
         if (submitBtn) {
             submitBtn.disabled = true;
@@ -209,14 +239,6 @@
             panelError.classList.add('hidden');
             panelError.textContent = '';
         }
-
-        var formData;
-        try {
-            formData = e.submitter ? new FormData(form, e.submitter) : new FormData(form);
-        } catch (_) {
-            formData = new FormData(form);
-        }
-        if (!formData.has('ajax')) formData.append('ajax', '1');
 
         var actionUrl = form.getAttribute('action') || window.location.pathname + window.location.search;
 
@@ -239,7 +261,7 @@
             });
         })
         .then(function (data) {
-            if (!data || data.success === false) {
+            if (!data || data.success === false || data.ok === false) {
                 var errMsg = (data && (data.message || data.error)) || 'Operation failed.';
                 if (panelError) {
                     panelError.textContent = errMsg;

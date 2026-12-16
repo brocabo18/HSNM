@@ -172,9 +172,11 @@ $subActive = 'bg-light-surface-container-high dark:bg-dark-surface-container-hig
                         href="<?= BASE_URL ?>/modules/supervisor_approval/index.php"
                         title="Review and approve newly submitted computers">
                         <span>Supervisor Approval</span>
+                        <span data-hsnm-refresh="supervisor-badge">
                         <?php if ($sa_pending > 0): ?>
                             <span class="px-1.5 py-0.5 rounded-full bg-amber-500 text-white font-label text-label-sm tabular-nums leading-none"><?= $sa_pending ?></span>
                         <?php endif; ?>
+                        </span>
                     </a>
                 <?php endif; ?>
 
