@@ -331,10 +331,12 @@ The primary workstation inventory tracking all desktop computers and laptops in 
   7. *Personnel & Remarks* (Checked By, Encoded By, Remarks Date, Remarks text)
   8. *Supervisor Confirmation* *(Admin only — required)* (Confirming supervisor dropdown ← admin-role users only; confirmation checkbox)
 - **Unified Single-Category Filter UI**: Streamlined filter bar pairing a category selector (`status`, `department`, `printer`, `printer_sn`, `memory`, `os`, `ms_office`, `checked_by`) with a value dropdown, sort order, and rows-per-page limit.
-- **Smart Control Number Auto-Detect & Dynamic Prefix Registry (`config.php`)**:
+- **Smart Control Number Auto-Detect, Dynamic Prefix Registry & Skipped Number Detection (`config.php`, `_main_comp_panels.php`)**:
   - `getControlNumberPrefixes()` combines built-in `getBaseControlNumberPrefixes()`, saved custom prefixes in `settings` (`control_number_prefixes`), and prefixes auto-detected from active `computers` and `pending_computers`.
   - `registerControlNumberPrefixIfNew()` automatically registers new hyphenated prefixes (`extractControlNumberPrefix()`) upon save/approval.
-  - On focus-leave (blur) or clicking the **🪄 wand button**, the AJAX handler suggests the next sequential number (excluding soft-deleted rows).
+  - `splitControlNumberPrefixAndDigits()`, `analyzeControlNumberSequence()`, and `findAllSkippedControlNumbers()` detect missing sequential control numbers across active `computers` (`deleted_at IS NULL`) and `pending_computers` (`Pending`) — both historical gaps (`1..max_num-1`) and numbers skipped ahead when typing a higher number manually.
+  - Add/Edit panels display `#ctrl_skipped_bar` / `#edit_ctrl_skipped_bar` with clickable suggestion chips (`Use JBL-IHO-PC033`), and the header **Skipped #s** button opens `#skippedCtrlPanel` (`?action=scan_skipped_control_numbers`) to scan all prefixes inventory-wide.
+  - On focus-leave (blur) or clicking the **🪄 wand button**, the AJAX handler suggests the next sequential number (excluding soft-deleted rows) alongside any skipped numbers.
 - **Duplicate Guard Across Active & Pending Queues (`checkDuplicateComputerFields()`)**:
   Validates Control Number, IP Address (exempting `dhcp`, `obtain`, `wifi`, `n/a`), and MAC Address against **both** active `computers` (`deleted_at IS NULL`) and `pending_computers` (`approval_status = 'Pending'`).
 - **Pending Approval Flow** (v1.16.0):
@@ -549,8 +551,9 @@ New in **v1.16.0**. Implements a **four-eyes principle** for all new computer su
 #### Architecture
 - **Staging table:** `pending_computers` — mirrors all columns of `computers` plus `approval_status` (`Pending`/`Approved`/`Rejected`), `reviewed_by TIMESTAMPTZ`, `reviewed_at`, and `review_note TEXT`.
 - **SQL migration:** `database/add_supervisor_approval.sql`.
+- **Transactional Atomicity & Downstream Sync:** Approval updates `pending_computers` and inserts into `computers` inside a PDO transaction (`beginTransaction()` / `commit()` / `rollBack()`), then syncs `firewall_status`, `syncComputerIpToIpModule()`, and `syncComputerToAsset()`.
 - **Access control:** `header.php` special-cases `supervisor_approval` module to allow `admin` and `supervisor` roles, bypassing the standard `canAccessModule()` JSONB check.
-- **Sidebar:** Amber badge renders live count: `SELECT COUNT(*) FROM pending_computers WHERE approval_status='Pending'`.
+- **Live Badges & JSON Responses:** Returns standardized `['success' => ..., 'ok' => ..., 'message' => ...]` payloads; `includes/sidebar.php` (`data-hsnm-refresh="supervisor-badge"`) and header (`data-hsnm-refresh="supervisor-header-badge"`) refresh automatically after approval or rejection.
 
 #### Approval Flow
 ```mermaid
@@ -638,7 +641,7 @@ syncComputerToAsset($pdo, $id);
 #### Inline AJAX Panels (`includes/hsnm-inline.js` + `includes/header.php`)
 - **Collapsible Focus Panels (`.hsnm-inline-panel`)**: Replaced blocking modal popups across modules with inline panels toggled by `toggleInlinePanel()`.
 - **Focus Mode (`body.hsnm-panel-open`)**: Automatically hides `.hsnm-filter-bar-box`, `[data-hsnm-refresh="table"]`, `[data-hsnm-pagination]`, and `#bulk-edit-bar` while an inline Add/Edit/Import panel is open inside a scrollable `<main data-hsnm-workspace>`.
-- **AJAX Submission & Live Refresh**: Forms with `[data-ajax-form]` submit via `fetch()`, display toast alerts via `window.showHsnmToast()`, and update KPI summary cards via `window.updateHsnmKpis()`. Supports password visibility toggles (`[data-toggle-password]`).
+- **AJAX Submission & Live Refresh**: Forms with `[data-ajax-form]` construct `FormData(form, submitter)` **before** disabling the clicked submit button (preserving `name="action"` on multi-button forms), validate both `data.success === false` and `data.ok === false`, auto-populate empty `#ajax-toast` elements via `ensureToastElement()`, display toast alerts via `window.showHsnmToast()`, and update KPI summary cards via `window.updateHsnmKpis()`. Supports password visibility toggles (`[data-toggle-password]`).
 
 #### Persistent Multi-Search Selection & Bulk Edit (`includes/bulk_edit.js`)
 - **Multi-Search Persistence**: Checked rows (`.item-checkbox` / `.row-checkbox`) are stored in memory and `sessionStorage` keyed by `hsnm_multi_select:<pathname>`, preserving selections across live searches and page changes.

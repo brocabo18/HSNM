@@ -82,8 +82,8 @@
    - `includes/bulk_edit.js` persists checked selections across multiple live searches and pages via `sessionStorage`, allowing sequential Prev/Next bulk editing with auto-save on dirty forms.
 
 3. **Central, Satellite, Outsourced & DHCP Workstation Management**:
-   - Lifecycle tracking (`Working`, `Maintenance`, `Transferred`, `Condemned`), soft-delete **Trash / Recycle Bin** (`modules/trash/`), and four-eyes **Supervisor Approval Queue** (`modules/supervisor_approval/`).
-   - Smart Control Number validation (`checkDuplicateComputerFields()`) prevents duplicates across both active `computers` and `pending_computers`, while `registerControlNumberPrefixIfNew()` auto-detects and stores custom department prefixes.
+   - Lifecycle tracking (`Working`, `Maintenance`, `Transferred`, `Condemned`), soft-delete **Trash / Recycle Bin** (`modules/trash/`), and four-eyes **Supervisor Approval Queue** (`modules/supervisor_approval/`) with atomic transactional promotion and automatic IP/asset/firewall sync.
+   - Smart Control Number validation (`checkDuplicateComputerFields()`) prevents duplicates across both active `computers` and `pending_computers`, `registerControlNumberPrefixIfNew()` auto-detects custom department prefixes, and **Skipped Control Number Detection & Scanner** (`analyzeControlNumberSequence()`, `findAllSkippedControlNumbers()`) detects gaps in sequential control numbers and suggests clickable replacements in Add/Edit Computer and via the **Skipped #s** toolbar scanner.
    - Dedicated **Outsourced** (`JBL-OS-%`) and **DHCP Computers** (`modules/ips_dhcp/`) views with one-click static IP assignment.
 
 4. **Capital Asset Registry & Digital Preventive Maintenance (PM)**:
@@ -254,9 +254,11 @@ Developed and maintained by **IHOMS-MIKE** for hospital IT infrastructure operat
 
 ## 📋 Recent Changelog
 
-### Weekly Update — Nov 27 – Dec 3, 2026 (`v1.16.x`)
-**Command Split Login, Supervisor Access Control, Material Design Inline AJAX UI, DHCP Computers & Persistent Bulk Edit**
+### Monthly Update — December 2026 (`v1.16.x`, Dec 1 – Dec 16, 2026)
+**Skipped Control Number Detector, Supervisor Approval AJAX & Transaction Fixes, Command Split Login, Supervisor Access Control, Material Design Inline AJAX UI, DHCP Computers & Persistent Bulk Edit**
 
+- **Skipped Control Number Detection & Scanner (`config.php`, `modules/computers/index.php`, `modules/computers/_main_comp_panels.php`)**: Added `splitControlNumberPrefixAndDigits()`, `analyzeControlNumberSequence()`, and `findAllSkippedControlNumbers()` to detect missing sequential control numbers across active `computers` and `pending_computers`. Selecting a prefix, triggering auto-detect, or typing a number that skips ahead surfaces clickable suggestion chips (`Use JBL-IHO-PC033`) inside Add/Edit Computer, while a new **Skipped #s** toolbar button opens `#skippedCtrlPanel` to scan all prefixes inventory-wide.
+- **Supervisor Approval & Inline AJAX Form Fixes (`includes/hsnm-inline.js`, `modules/supervisor_approval/index.php`, `includes/sidebar.php`, `modules/trash/index.php`, `modules/reconciliation/index.php`)**: Fixed `hsnm-inline.js` disabling the submit button before `new FormData(form, e.submitter)` (which had caused `action=approve` / `reject` to be omitted), standardized JSON responses to include both `success` and `ok`, hardened `ensureToastElement()` for empty `#ajax-toast` containers, wrapped `Pending → Approved` promotion in a DB transaction (`beginTransaction()` / `commit()` / `rollBack()`), added IP sync on approval, and added live sidebar/header badge refresh regions (`supervisor-badge`, `supervisor-header-badge`).
 - **Command Split Login & Access Requests (`login.php`, `database/add_access_control_tables.sql`)**: Redesigned authentication page into a two-column Command Split layout with live infrastructure telemetry cards (Devices across 4 facilities, Access Points online, PM Health %) and three modes: Sign In (`login`), Request Supervisor Approval (`?mode=register`), and Credential Recovery (`?mode=forgot`), plus facility-aware post-login redirects.
 - **Settings → Access Control (`modules/settings/?tab=access_control`)**: Added an Access Control tab for administrators to review `access_requests` (`#SA-XXXX`), assign/override facility & role, provision user accounts with auto-generated temporary passwords (`HSNM-XXXXXX`), or reject requests—complete with live pending badge counts in the sidebar.
 - **Persistent Multi-Search Selection & Bulk Edit (`includes/bulk_edit.js`)**: Upgraded row selection to persist across multiple live searches and pages via `sessionStorage`, with a floating selection bar, inspectable item popover, and sequential Prev/Next bulk editing that auto-saves dirty forms.
@@ -266,7 +268,7 @@ Developed and maintained by **IHOMS-MIKE** for hospital IT infrastructure operat
 - **New Module: DHCP Computers (`modules/ips_dhcp/`)**: Dedicated module under IP Addresses tracking active workstations configured for `DHCP` (`ip_address ILIKE '%DHCP%'`), supporting static IPv4 assignment with duplicate verification, auto-sync to `ips` & `assets`, live sidebar/tab counters, and Excel/CSV export.
 - **Duplicate Guard & Dynamic Prefix Auto-Detect (`config.php`)**: Added `checkDuplicateComputerFields()` across both `computers` and `pending_computers`, plus `getControlNumberPrefixes()` and `registerControlNumberPrefixIfNew()` to automatically detect and persist new control number prefixes in `settings`.
 - **Auto-Incrementing Patch Version Scanner (`config.php`, `modules/changelog/`)**: Moved `detectSystemChanges()` into `config.php` with `hsnmIncrementPatchVersion()` and Windows path normalization so core/module/partial updates automatically bump patch versions cleanly.
-- **Cloud Sync Hardening (`sync_neon.php`)**: Integrated standard header, sidebar, admin auth guard, Back to App navigation, output buffering (`ob_start`/`ob_end_clean`), PHP shutdown fatal-error JSON handler, `set_time_limit(300)`, `512M` memory limit, and 30s PDO timeout to prevent `Unexpected end of JSON input`.
+- **Cloud Sync Sidebar Integration (`sync_neon.php`)**: Integrated standard header, sidebar, admin auth guard, and Back to App navigation.
 
 ### v1.16.0 — 2026-11-23
 **Supervisor Approval Workflow, Trash/Recycle Bin, Smart Control Number Auto-Detect & Security Hardening**

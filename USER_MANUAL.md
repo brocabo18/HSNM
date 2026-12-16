@@ -1,7 +1,7 @@
 # Hardware & Security Network Management (HSNM)
 ## Official Operations & User Manual (SOP Manual)
 **Version:** v1.16.x (`v1.16.0+`)  
-**Last Updated:** December 3, 2026  
+**Last Updated:** December 16, 2026  
 **Target Audience:** Hospital IT Staff, Network Administrators, Property Custodians, and Technical Support Personnel  
 **Web Portal:** `http://ihoms/HSNM` *(or `http://192.163.10.11/HSNM`)*
 
@@ -22,6 +22,7 @@
    - [3.7 Supervisor Approval Queue (SOP)](#37-supervisor-approval-queue-sop)
    - [3.8 Trash & Restore (Soft-Delete Recycle Bin)](#38-trash--restore-soft-delete-recycle-bin)
    - [3.9 Persistent Multi-Search Selection & Bulk Edit](#39-persistent-multi-search-selection--bulk-edit)
+   - [3.10 Detecting & Using Skipped Control Numbers](#310-detecting--using-skipped-control-numbers)
 4. [Multi-Facility Satellite Management (JASMC-ST, JASMC-VT, DOH-JBL-CMC)](#4-multi-facility-satellite-management-jasmc-st-jasmc-vt-doh-jbl-cmc)
    - [4.1 Satellite Workstation Inventories](#41-satellite-workstation-inventories)
    - [4.2 Satellite IP Address Inventories](#42-satellite-ip-address-inventories)
@@ -126,7 +127,7 @@ Accessible via **Sidebar → Computers** (`/modules/computers/`).
 1. Click **+ Add Computer** in the top right.
 2. Fill out the sectioned modal:
    - **General Information**: Select Building, Floor, enter Department, End User full name, MR/PAR number, and unique **Control Number**.
-     - Use the **Control Number prefix dropdown** to select a department prefix (e.g., `JBL-IHO-PC`). After selecting a prefix and moving to the next field, the system **auto-detects** the next available sequential number for that prefix. You can also click the **🪄 wand button** to trigger auto-detect manually.
+     - Use the **Control Number prefix dropdown** to select a department prefix (e.g., `JBL-IHO-PC`). The system **auto-detects** the next available sequential number for that prefix and alerts you if any earlier control numbers in that sequence were **skipped** (with clickable `Use ...` suggestion chips). You can also click the **🪄 wand button** to trigger auto-detect manually.
    - **Status**: Choose `Working` or `Maintenance`.
    - **System Unit**: Enter Brand/Model (*e.g., Lenovo ThinkCentre M70q*) and Serial Number.
    - **Core Specs**: Specify Processor (*e.g., Intel Core i7-11700*), RAM Memory (*e.g., 16GB DDR4*), and Storage (*e.g., 512GB NVMe SSD*).
@@ -277,6 +278,18 @@ HSNM allows you to gather rows across **multiple different searches or pages** b
    - Step through selected records using **Prev** and **Next** buttons.
    - If you modified any fields, clicking **Prev** or **Next** automatically saves the current record via AJAX before loading the next one.
    - Saving the final record completes the bulk edit session and clears the selection.
+
+---
+
+### 3.10 Detecting & Using Skipped Control Numbers
+HSNM automatically checks for gaps in sequential control numbers (across both active Computer Inventory and the Supervisor Approval queue):
+1. **Inline Suggestion Chips (Add / Edit Computer)**:
+   - Whenever you pick a prefix from the dropdown, click the **🪄 wand button**, or type a control number that skips ahead of the last used number, a blue **Skipped Control # Detected** banner appears directly below the Control Number field.
+   - Click any **`Use <CONTROL-NUMBER>`** chip (e.g., `Use JBL-IHO-PC033`) to fill the field with that skipped number and verify its availability automatically.
+2. **Inventory-Wide Skipped #s Scanner**:
+   - In the **Computer Inventory** top toolbar, click **Skipped #s** to open the **Skipped Control Number Detector** panel.
+   - Review every department prefix that currently has missing sequential numbers, along with its last used and next number.
+   - Click **Use `<CONTROL-NUMBER>`** on any gap to jump directly into the **Add Computer** panel with that prefix and skipped control number pre-filled.
 
 ---
 
